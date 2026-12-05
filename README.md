@@ -103,6 +103,16 @@ right-drag pans too, except in the Aim tool, where right-click sets the launch d
 scene or model is loaded. In the Event Launcher, target X/Y are sliders over the scene extent
 in metres, and start distance is a slider from 0 to the largest distance that keeps the start
 point inside the scene along the incoming direction (Ctrl+click types an exact value).
+The launcher shows the projectile's calculated mass (kg) and kinetic energy at the set speed,
+updated as size, shape, material or speed change. Mass is estimated from the shape (or the
+rasterised cells, when that is the model's convention) times the material density times the
+out-of-plane depth the loaded model uses. None of the current models expose the mass they will
+book; Grok Build uses a fixed 1 m depth, Claude uses World.SlabDepthM (1 m in every shipped
+scene), and the stub uses StubHarness.SlabDepthM = 1 m and a fixed 1000 kg/m³. Density is
+read from the plugin's materials.json — ISimHarness.Materials has name and colour only.
+Mass, density and thickness overrides sit under a collapsed Overrides tree; checking Override
+mass prefills the calculated value. Grok Build refuses those overrides; Claude ignores them.
+
 
 The **Event timeline** panel records a compact frame (every supported overlay, sim time, event
 states) after each outer step while an event is active. Play and Play to end of event use a

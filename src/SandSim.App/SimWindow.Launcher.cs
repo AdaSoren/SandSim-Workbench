@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Numerics;
 using ImGuiNET;
+using SandSim.Workbench;
 
 namespace SandSim.App;
 
@@ -23,6 +24,8 @@ public sealed partial class SimWindow
     private string _specPath = "specs/event.json";
     private string _launchMessage = "";
     private bool _launchFailed;
+    private ProjectileMassTables? _massTables;
+    private string _massTablesKey = "";
 
     private static readonly string[] ShapeNames = { "Circle", "Rectangle", "Rod", "Polygon" };
     private static readonly string[] StartNames = { "Start position", "Distance before target", "Time before target" };
@@ -254,9 +257,6 @@ public sealed partial class SimWindow
             names.Add(m.Name);
         }
         if (names.Count > 0 && ImGui.Combo("Material", ref sel, names.ToArray(), names.Count)) p.Material = names[sel];
-        OptNum("Density override (kg/m^3)", ref _useDensity, ref _density);
-        OptNum("Mass override (kg)", ref _useMass, ref _mass);
-        OptNum("Thickness for mass (m)", ref _useThickness, ref _thickness);
 
         v = p.SpeedMs; Num("Speed (m/s)", ref v); p.SpeedMs = Math.Max(0, v);
         float dir = (float)p.DirectionDeg;
@@ -295,9 +295,7 @@ public sealed partial class SimWindow
                 : Math.Min(p.LengthM, p.WidthM) / g.CellSizeM;
             ImGui.TextDisabled($"This projectile is about {across:0.#} cells across.");
         }
-        if (_useMass) ImGui.Text($"Mass {_mass:G4} kg, KE {0.5 * _mass * p.SpeedMs * p.SpeedMs:G4} J");
-        else if (_useDensity) ImGui.Text($"Mass/thickness {area * _density:G4} kg/m (sim sets thickness unless overridden)");
-        else ImGui.TextDisabled("Mass: derived by the sim from its material.");
+        DrawProjectileMass(p, g);
         var warn = EventGeometry.Place(CurrentSpecAsProjectile(), g).Problem;
         if (warn != null)
         {
@@ -312,6 +310,62 @@ public sealed partial class SimWindow
         _proj.Vertices = ParsePolygon(_polygonText);
         return _proj;
     }
+
+    private ProjectileMassTables MassTables()
+    {
+        var model = _sim.Model;
+        string key = (model?.Name ?? "") + "\0" + (_sim.CurrentSceneId ?? "") + "\0" + (model?.PluginPath ?? "");
+        if (_massTables == null || _massTablesKey != key)
+        {
+            _massTables = ProjectileMassTables.For(model, _sim.CurrentSceneId);
+            _massTablesKey = key;
+        }
+        return _massTables;
+    }
+
+    private void DrawProjectileMass(ProjectileSpec p, GridInfo g)
+    {
+        var tables = MassTables();
+        var est = ProjectileMass.Estimate(CurrentSpecAsProjectile(), g, tables);
+        if (est.MassKg is double mass && est.KineticEnergyJ is double ke)
+        {
+            ImGui.Text($"Mass  {mass:G4} kg  (estimated)");
+            ImGui.SameLine();
+            ImGui.Text($"KE  {ke:G4} J  at {p.SpeedMs:G4} m/s");
+            string detail = est.UsedCellCount && est.CellCount is int n
+                ? $"{n} cells × {g.CellSizeM * g.CellSizeM:G4} m² × {est.DensityKgM3:G4} kg/m³ × {est.DepthM:G3} m depth"
+                : $"area {est.AreaM2:G4} m² × {est.DensityKgM3:G4} kg/m³ × {est.DepthM:G3} m depth";
+            ImGui.TextDisabled(detail);
+            ImGui.TextDisabled(tables.DepthConvention);
+        }
+        else
+            ImGui.TextDisabled("Mass: " + (est.Note ?? "can't estimate."));
+
+        if (ImGui.TreeNode("Overrides"))
+        {
+            if (tables.MassOverride == ProjectileMassOverrideKind.Refuse)
+                ImGui.TextDisabled("This model refuses mass, density and thickness overrides; it sets mass from the material.");
+            else if (tables.MassOverride == ProjectileMassOverrideKind.Ignore)
+                ImGui.TextDisabled("This model ignores mass, density and thickness overrides; it sets mass from the material.");
+
+            OptNum("Density (kg/m^3)", ref _useDensity, ref _density);
+            OptNum("Thickness (m)", ref _useThickness, ref _thickness);
+            bool was = _useMass;
+            if (ImGui.Checkbox("Override mass", ref _useMass) && _useMass && !was && est.MassKg is double calc)
+                _mass = calc;
+            if (_useMass)
+            {
+                double v = _mass;
+                Num("Mass (kg)", ref v);
+                _mass = Math.Max(0, v);
+                ImGui.Text($"Override KE {0.5 * _mass * p.SpeedMs * p.SpeedMs:G4} J");
+                if (tables.MassOverride != ProjectileMassOverrideKind.Honour)
+                    ImGui.TextDisabled("The calculated mass above is still what this model will use.");
+            }
+            ImGui.TreePop();
+        }
+    }
+
 
     private void DrawLaserFields()
     {
