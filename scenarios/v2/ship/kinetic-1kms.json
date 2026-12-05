@@ -1,6 +1,6 @@
 {
-  "name": "bench-battle-modular-100",
-  "description": "F6: 100 sequential typical-combat hits (1-3 km/s, 1 cm steel slugs from above) on one persistent modular ship. Damage accumulates. Compare the 100th hit with the 1st.",
+  "name": "kinetic-1kms",
+  "description": "F3: typical combat (1000 m/s) on the modular ship (S5), 1 cm steel slugs from above at seeded points along the top.",
   "scene": "ship-modular",
   "events": [
     {
@@ -9,7 +9,7 @@
       "atTimeS": 0,
       "shape": "circle",
       "material": "steel",
-      "speedMs": 2000,
+      "speedMs": 1000,
       "directionDeg": -90,
       "targetXM": 0,
       "targetYM": 0,
@@ -22,19 +22,15 @@
     "xM": 1.6,
     "yM": 4.8,
     "wM": 11.3,
-    "hM": 0,
-    "speedRangeMs": [
-      1000,
-      3000
-    ]
+    "hM": 0
   },
   "targets": {
-    "battleTotalMs": 5000,
-    "ceilingMs": 10000
+    "medianMs": 20,
+    "p95Ms": 50,
+    "ceilingMs": 100
   },
   "maxSimTimeS": 1.0,
   "durationS": 0.05,
   "stepDtS": 0.0005,
-  "writeEventFrames": false,
-  "battle": 100
+  "writeEventFrames": false
 }

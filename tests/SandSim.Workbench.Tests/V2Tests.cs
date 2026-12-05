@@ -15,7 +15,8 @@ internal static class V2
     public static string ScenesDir => Path.Combine(Paths.Root, "scenes");
     public static string ScenariosDir => Path.Combine(Paths.Root, "scenarios", "v2");
     public static List<SceneSpec> Scenes => SceneFiles.LoadFolder(ScenesDir);
-    public static IEnumerable<string> ScenarioFiles => Directory.GetFiles(ScenariosDir, "*.json");
+    public static IEnumerable<string> ScenarioFiles => Directory.GetFiles(ScenariosDir, "*.json", SearchOption.AllDirectories);
+    public static string Scenario(string name) => ScenarioFiles.Single(f => Path.GetFileNameWithoutExtension(f) == name);
     public static readonly string[] OfficialIds = { "plate", "hull-box", "free-block", "habitat", "rock-box", "whipple", "monolith", "column", "ship-fighter", "ship-modular", "ship-spaced" };
 }
 
@@ -282,7 +283,8 @@ public class ScenarioFileTests
                 Assert.True(a.XM >= 0 && a.XM + a.WM <= scene!.WidthM, $"{where}: aim x outside the scene");
                 Assert.True(a.YM >= 0 && a.YM + a.HM <= scene.HeightM, $"{where}: aim y outside the scene");
             }
-            if (sc.Name.StartsWith("bench-")) Assert.NotNull(sc.Targets);
+            if (sc.Aim != null) Assert.NotNull(sc.Targets);
+            if (sc.Name.StartsWith("bench-")) Assert.NotNull(sc.Aim);
         }
     }
 
@@ -291,25 +293,25 @@ public class ScenarioFileTests
     {
         var names = V2.ScenarioFiles.Select(Path.GetFileNameWithoutExtension).ToHashSet();
         foreach (string n in new[] { "bench-slow-plate-5ms", "bench-slow-plate-300ms", "bench-slow-fighter-5ms", "bench-slow-fighter-300ms",
-                     "bench-typical-modular-1kms", "bench-typical-modular-3kms", "bench-hyper-modular-8kms", "bench-hyper-modular-15kms",
-                     "bench-hyper-spaced-15kms", "bench-laser-modular-1s", "bench-blast-modular-1mj", "bench-battle-modular-100",
+                     "kinetic-1kms", "kinetic-3kms", "hyper-8kms", "hyper-15kms",
+                     "bench-hyper-spaced-15kms", "laser-1s", "blast-1mj", "battle-100",
                      "p1-sweep-5ms", "p1-sweep-300ms", "p1-sweep-3kms", "p1-sweep-8kms", "p1-sweep-15kms",
                      "p4-whipple-15kms", "p4-monolith-15kms", "p4-whipple-300ms", "p4-monolith-300ms",
                      "k2-1-cryo-slug", "k2-2-cargo-slug", "k2-3-laser-cabin", "k2-4-blast-cargo", "k2-5-bump-fighter",
                      "k2-6-8kms-bay", "k2-6-15kms-bay", "k2-7a-spaced-15kms-belt", "k2-7b-spaced-15kms-nobelt", "k2-7c-spaced-15kms-miss" })
             Assert.Contains(n, names);
-        var battle = Scenario.Load(Path.Combine(V2.ScenariosDir, "bench-battle-modular-100.json"));
+        var battle = Scenario.Load(V2.Scenario("battle-100"));
         Assert.Equal(100, battle.Battle);
         Assert.Equal(5000, battle.Targets!.BattleTotalMs);
         Assert.True(battle.Aim!.SpeedRangeMs![1] <= 3000);
-        var hyper = Scenario.Load(Path.Combine(V2.ScenariosDir, "bench-hyper-spaced-15kms.json"));
+        var hyper = Scenario.Load(V2.Scenario("bench-hyper-spaced-15kms"));
         Assert.Equal(150, hyper.Targets!.P95Ms);
     }
 
     [Fact]
     public void Aim_draws_are_seeded_and_place_each_event_type()
     {
-        var sc = Scenario.Load(Path.Combine(V2.ScenariosDir, "bench-battle-modular-100.json"));
+        var sc = Scenario.Load(V2.Scenario("battle-100"));
         var a = new Random(5); var b = new Random(5);
         var e1 = BenchRunner.DrawEvents(sc, a, out double x1, out double y1, out double v1);
         BenchRunner.DrawEvents(sc, b, out double x2, out double y2, out double v2);
@@ -318,11 +320,11 @@ public class ScenarioFileTests
         Assert.Equal(x1, ((ProjectileSpec)e1[0]).TargetXM);
         Assert.NotEqual(x1, sc.Events[0] is ProjectileSpec p ? p.TargetXM : -1); // the scenario's own event is not mutated
 
-        var laser = Scenario.Load(Path.Combine(V2.ScenariosDir, "bench-laser-modular-1s.json"));
+        var laser = Scenario.Load(V2.Scenario("laser-1s"));
         var le = (LaserSpec)BenchRunner.DrawEvents(laser, new Random(1), out double lx, out double ly, out _)[0];
         Assert.Equal(lx, le.OriginXM, 6);
         Assert.Equal(ly + laser.Aim!.StandoffM, le.OriginYM, 6); // beam travels down (-90), so it starts above the aim point
-        var blast = Scenario.Load(Path.Combine(V2.ScenariosDir, "bench-blast-modular-1mj.json"));
+        var blast = Scenario.Load(V2.Scenario("blast-1mj"));
         var be = (BlastSpec)BenchRunner.DrawEvents(blast, new Random(1), out double bx, out double by, out _)[0];
         Assert.Equal((bx, by), (be.CenterXM, be.CenterYM));
     }
@@ -333,7 +335,7 @@ public class BenchTests
     private static BenchOptions Opts(string scenarioFile, string? outDir, int runs = 4, int battle = 0, int parallel = 0, int seed = 3) => new()
     {
         Factory = () => new StubHarness(),
-        Scenario = Scenario.Load(Path.Combine(V2.ScenariosDir, scenarioFile)),
+        Scenario = Scenario.Load(V2.Scenario(scenarioFile)),
         LoadScene = (sim, scene) => SceneFiles.Load(sim, scene, new[] { V2.ScenesDir }),
         Runs = runs, Warmup = 1, Seed = seed, Threads = 2, Battle = battle, Parallel = parallel, OutDir = outDir, ModelLabel = "stub",
     };
@@ -344,7 +346,7 @@ public class BenchTests
         string dir = Path.Combine(Path.GetTempPath(), "bench-test-" + Guid.NewGuid().ToString("N"));
         try
         {
-            var s = BenchRunner.Run(Opts("bench-typical-modular-3kms.json", dir));
+            var s = BenchRunner.Run(Opts("kinetic-3kms", dir));
             Assert.Equal(4, s.Runs);
             Assert.Equal(0, s.Failures);
             Assert.True(s.MedianMs > 0 && s.P95Ms >= s.MedianMs && s.MaxMs >= s.P95Ms);
@@ -368,9 +370,9 @@ public class BenchTests
         string d3 = Path.Combine(Path.GetTempPath(), "bench-c-" + Guid.NewGuid().ToString("N"));
         try
         {
-            BenchRunner.Run(Opts("bench-hyper-modular-8kms.json", d1, seed: 11));
-            BenchRunner.Run(Opts("bench-hyper-modular-8kms.json", d2, seed: 11));
-            BenchRunner.Run(Opts("bench-hyper-modular-8kms.json", d3, seed: 12));
+            BenchRunner.Run(Opts("hyper-8kms", d1, seed: 11));
+            BenchRunner.Run(Opts("hyper-8kms", d2, seed: 11));
+            BenchRunner.Run(Opts("hyper-8kms", d3, seed: 12));
             string[] Aims(string d) => File.ReadAllLines(Path.Combine(d, "bench.csv")).Skip(1).Select(l => string.Join(",", l.Split(',').Skip(7).Take(2))).ToArray();
             Assert.Equal(Aims(d1), Aims(d2));
             Assert.NotEqual(Aims(d1), Aims(d3));
@@ -381,7 +383,7 @@ public class BenchTests
     [Fact]
     public void Battle_mode_runs_sequential_hits_on_one_scene_and_reports_first_and_last()
     {
-        var s = BenchRunner.Run(Opts("bench-battle-modular-100.json", null, battle: 6));
+        var s = BenchRunner.Run(Opts("battle-100", null, battle: 6));
         Assert.Equal("battle", s.Mode);
         Assert.Equal(6, s.Runs);
         Assert.True(s.BattleTotalMs > 0);
@@ -393,7 +395,7 @@ public class BenchTests
     [Fact]
     public void Parallel_mode_reports_a_batch_time_and_ratio()
     {
-        var s = BenchRunner.Run(Opts("bench-typical-modular-1kms.json", null, runs: 3, parallel: 3));
+        var s = BenchRunner.Run(Opts("kinetic-1kms", null, runs: 3, parallel: 3));
         Assert.Equal(3, s.ParallelInstances);
         Assert.True(s.ParallelBatchMedianMs > 0);
         Assert.True(s.ParallelRatioToSingleP95 > 0);
@@ -402,7 +404,7 @@ public class BenchTests
     [Fact]
     public void A_missed_target_is_recorded_and_is_not_a_failure()
     {
-        var o = Opts("bench-slow-plate-300ms.json", null);
+        var o = Opts("bench-slow-plate-300ms", null);
         o.Scenario.Targets = new BenchTargets { MedianMs = 0.000001, P95Ms = 0.000001, CeilingMs = 0.000001 };
         var s = BenchRunner.Run(o);
         Assert.All(s.Targets, t => Assert.False(t.Met));
@@ -415,7 +417,7 @@ public class BenchTests
         var o = new BenchOptions
         {
             Factory = () => new GatedHarness { ThrowOnStep = true }, // model code that throws on Step
-            Scenario = Scenario.Load(Path.Combine(V2.ScenariosDir, "bench-slow-plate-300ms.json")),
+            Scenario = Scenario.Load(V2.Scenario("bench-slow-plate-300ms")),
             LoadScene = (sim, _) => sim.LoadScene("stub-plate"),
             Runs = 2, Warmup = 0, Threads = null,
         };

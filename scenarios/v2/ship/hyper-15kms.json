@@ -1,6 +1,6 @@
 {
-  "name": "bench-typical-modular-1kms",
-  "description": "F3: typical combat (1000 m/s) on the modular ship (S5), 1 cm steel slugs from above at seeded points along the top.",
+  "name": "hyper-15kms",
+  "description": "F4: hypervelocity (15000 m/s) on the modular ship (S5), 1 cm steel slugs from above at seeded points along the top.",
   "scene": "ship-modular",
   "events": [
     {
@@ -9,7 +9,7 @@
       "atTimeS": 0,
       "shape": "circle",
       "material": "steel",
-      "speedMs": 1000,
+      "speedMs": 15000,
       "directionDeg": -90,
       "targetXM": 0,
       "targetYM": 0,
@@ -25,12 +25,12 @@
     "hM": 0
   },
   "targets": {
-    "medianMs": 20,
-    "p95Ms": 50,
-    "ceilingMs": 100
+    "medianMs": 40,
+    "p95Ms": 100,
+    "ceilingMs": 200
   },
-  "maxSimTimeS": 1.0,
+  "maxSimTimeS": 0.5,
   "durationS": 0.05,
-  "stepDtS": 0.0005,
+  "stepDtS": 0.0002,
   "writeEventFrames": false
 }

@@ -1,5 +1,5 @@
 {
-  "name": "bench-typical-modular-3kms",
+  "name": "kinetic-3kms",
   "description": "F3: typical combat (3000 m/s) on the modular ship (S5), 1 cm steel slugs from above at seeded points along the top.",
   "scene": "ship-modular",
   "events": [

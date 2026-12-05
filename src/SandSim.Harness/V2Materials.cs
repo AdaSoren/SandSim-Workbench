@@ -46,23 +46,4 @@ public static class V2Materials
         }
         return Required.Where(r => !have.Contains(r)).ToList();
     }
-
-    /// <summary>
-    /// Stand-ins for a model that predates the fixed list (the workbench uses these only to PAINT an official
-    /// scene onto an older model's canvas, and reports every substitution). Best first.
-    /// </summary>
-    public static IReadOnlyList<string> PaintFallbacks(string canonical) => canonical.ToLowerInvariant() switch
-    {
-        "steel" => new[] { "steel" },
-        "aluminium" => new[] { "aluminium", "aluminum", "steel" },
-        "titanium" => new[] { "titanium", "steel", "aluminium" },
-        "copper" => new[] { "copper", "steel" },
-        "plastic" => new[] { "plastic", "composite", "sand" },
-        "ceramic" => new[] { "ceramic", "glass", "steel" },
-        "water" => new[] { "water", "ice" },
-        "lox" => new[] { "lox", "liquid_oxygen", "water" },
-        "lh2" => new[] { "lh2", "liquid_hydrogen", "hydrogen", "water" },
-        "rock" => new[] { "rock", "sand", "regolith", "steel" },
-        _ => new[] { canonical },
-    };
 }

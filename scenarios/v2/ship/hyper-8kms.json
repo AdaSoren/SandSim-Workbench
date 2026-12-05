@@ -1,6 +1,6 @@
 {
-  "name": "bench-hyper-modular-15kms",
-  "description": "F4: hypervelocity (15000 m/s) on the modular ship (S5), 1 cm steel slugs from above at seeded points along the top.",
+  "name": "hyper-8kms",
+  "description": "F4: hypervelocity (8000 m/s) on the modular ship (S5), 1 cm steel slugs from above at seeded points along the top.",
   "scene": "ship-modular",
   "events": [
     {
@@ -9,7 +9,7 @@
       "atTimeS": 0,
       "shape": "circle",
       "material": "steel",
-      "speedMs": 15000,
+      "speedMs": 8000,
       "directionDeg": -90,
       "targetXM": 0,
       "targetYM": 0,

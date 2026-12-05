@@ -1,5 +1,5 @@
 {
-  "name": "bench-blast-modular-1mj",
+  "name": "blast-1mj",
   "description": "F6: 1 MJ blast (0.4 m radius) at seeded points in the open air of the modular ship's cargo bay.",
   "scene": "ship-modular",
   "events": [

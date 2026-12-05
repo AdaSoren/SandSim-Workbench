@@ -1,5 +1,5 @@
 {
-  "name": "bench-laser-modular-1s",
+  "name": "laser-1s",
   "description": "F6: 200 kW, 5 cm laser pulse of 1 s sim time on the modular ship, from above at seeded points along the top.",
   "scene": "ship-modular",
   "events": [
