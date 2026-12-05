@@ -1,6 +1,7 @@
 {
   "id": "wb-ship-layout",
-  "description": "Workbench (any model): paint-only layout of the modular ship: aluminium shell in three bays (cabin with mixed materials, cargo hold with crates and straps, cryo tank) and an engine block. No gas, no bonds/joints, no straps that break, no cryogenic temperatures: geometry only. The full scene is Grok Build's modular-ship.",
+  "description": "Workbench (any model): paint-only layout of the modular ship: aluminium shell in three bays (cabin with mixed materials, cargo hold with crates and straps, cryo tank) and an engine block. No gas, no bonds/joints, no straps that break, no cryogenic temperatures: geometry only. The full scene is Grok Build's modular-ship. A 25% margin on each side shrinks and centres the layout, leaving room for a projectile to start.",
+  "margin": 0.25,
   "clear": true,
   "ops": [
     { "op": "shell", "label": "outer shell", "x": 0.05, "y": 0.2, "w": 0.8, "h": 0.6, "thicknessM": 0.04, "material": ["aluminium", "aluminum", "steel", "wall"] },

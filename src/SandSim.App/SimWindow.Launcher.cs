@@ -33,6 +33,54 @@ public sealed partial class SimWindow
         var snap = _sim;
         if (snap.Grid.CellCount <= 0) return;
         LauncherDefaults.Apply(_proj, _laser, _blast, snap.Grid, snap.IsSolid);
+        ClampTargetToScene();
+    }
+
+    /// <summary>Clamp the projectile target to the loaded scene's extent (origin .. origin + size, in metres).</summary>
+    private void ClampTargetToScene()
+    {
+        var g = _sim.Grid;
+        if (g.WidthM <= 0 || g.HeightM <= 0) return;
+        _proj.TargetXM = Math.Clamp(_proj.TargetXM, g.OriginXM, g.OriginXM + g.WidthM);
+        _proj.TargetYM = Math.Clamp(_proj.TargetYM, g.OriginYM, g.OriginYM + g.HeightM);
+        double maxD = EventGeometry.MaxDistanceBeforeTargetInside(_proj, g);
+        if (_proj.Start == StartMode.DistanceBeforeTarget)
+            _proj.StartDistanceM = Math.Clamp(_proj.StartDistanceM, 0, Math.Max(0, maxD));
+    }
+
+    /// <summary>Scene-extent slider. Ctrl+click types an exact value (ImGui default).</summary>
+    private void SceneAxisSlider(string label, ref double v, bool horizontal)
+    {
+        var g = _sim.Grid;
+        double min = horizontal ? g.OriginXM : g.OriginYM;
+        double span = horizontal ? g.WidthM : g.HeightM;
+        double max = min + (span > 0 ? span : 1);
+        v = Math.Clamp(v, min, max);
+        float f = (float)v;
+        if (ImGui.SliderFloat(label, ref f, (float)min, (float)max, "%.4g"))
+            v = f;
+        else
+            v = f;
+    }
+
+    private void StartDistanceSlider(ref double v, ProjectileSpec p)
+    {
+        var g = _sim.Grid;
+        double max = EventGeometry.MaxDistanceBeforeTargetInside(p, g);
+        if (max < 1e-9)
+        {
+            v = 0;
+            ImGui.TextDisabled("Distance before (m): 0  (the target sits on the scene edge in this direction)");
+            return;
+        }
+        v = Math.Clamp(v, 0, max);
+        float f = (float)v;
+        if (ImGui.SliderFloat("Distance before (m)", ref f, 0, (float)max, "%.4g"))
+            v = f;
+        else
+            v = f;
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("From 0 to the largest distance that keeps the start point inside the scene, along the incoming direction. Ctrl+click to type a value.");
     }
 
     private EventSpec CurrentSpec()
@@ -226,9 +274,14 @@ public sealed partial class SimWindow
         }
         else
         {
-            v = p.TargetXM; Num("Target x (m)", ref v); p.TargetXM = v;
-            v = p.TargetYM; Num("Target y (m)", ref v); p.TargetYM = v;
-            if (p.Start == StartMode.DistanceBeforeTarget) { v = p.StartDistanceM; Num("Distance before (m)", ref v); p.StartDistanceM = Math.Max(0, v); }
+            v = p.TargetXM; SceneAxisSlider("Target x (m)", ref v, horizontal: true); p.TargetXM = v;
+            v = p.TargetYM; SceneAxisSlider("Target y (m)", ref v, horizontal: false); p.TargetYM = v;
+            if (p.Start == StartMode.DistanceBeforeTarget)
+            {
+                v = p.StartDistanceM;
+                StartDistanceSlider(ref v, p);
+                p.StartDistanceM = v;
+            }
             else { v = p.TimeToTargetS; Num("Time before (s)", ref v); p.TimeToTargetS = Math.Max(0, v); }
         }
 

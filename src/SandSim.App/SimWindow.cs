@@ -44,8 +44,10 @@ public sealed partial class SimWindow : SDL3Window
 
     // Run controls (applied to the session).
     private bool _playing { get => _session.Playing; set => _session.Playing = value; }
+    private bool CanPause => _playing || _session.PlayToEndActive;
     private double _simSpeed = 0.1;      // sim seconds per wall second
     private double _stepDt;              // outer dt per Step call
+    private double _playToEndMax = SimSession.DefaultPlayToEndMaxSimS;
     private double _wallAtLoad;
 
     // View.
@@ -62,6 +64,10 @@ public sealed partial class SimWindow : SDL3Window
     private (int X, int Y)? _selectedCell;
     private (int X, int Y)? _hoverCell;
     private (int X, int Y)? _lastBrushCell;
+
+    // View transform (1 = letterboxed fit). Zoom is around the cursor; pan is window pixels.
+    private const float MinZoom = 0.25f, MaxZoom = 32f;
+    private float _viewZoom = 1f, _viewPanX, _viewPanY;
 
     public SimWindow(string? initialModel = null)
         : base("SandSim Workbench", 1600, 960)
@@ -107,6 +113,7 @@ public sealed partial class SimWindow : SDL3Window
         }
         _session.SimSpeed = _simSpeed;
         _session.StepDt = _stepDt;
+        _session.PlayToEndMaxSimS = _playToEndMax;
         _session.Overlay = _overlay == OverlayKind.ChunkDebug ? OverlayKind.ChunkDebug : _overlay;
         _session.ViewFrame = _viewEventId > 0 ? (_viewEventId, _viewWhich) : null;
         if (_session.SelectedCell != _selectedCell) _session.SelectedCell = _selectedCell;
@@ -115,7 +122,7 @@ public sealed partial class SimWindow : SDL3Window
     public override void Render()
     {
         RenderFramebuffer();
-        _viewport.BlitToWindow(Width, Height);
+        _viewport.BlitToWindow(Width, Height, _viewZoom, _viewPanX, _viewPanY);
         HandleViewportMouse();
         DrawViewportOverlays();
         DrawControlPanel();
@@ -133,7 +140,7 @@ public sealed partial class SimWindow : SDL3Window
         if ((SDL.EventType)ev.Type != SDL.EventType.KeyDown || ev.Key.Repeat)
             return;
         if (ev.Key.Key == SDL.Keycode.Space)
-            _playing = !_playing;
+            _playing = !CanPause; // Pause cancels play-to-end; otherwise start Play
         else if (ev.Key.Key == SDL.Keycode.Period)
             StepSim(1);
     }
@@ -195,7 +202,15 @@ public sealed partial class SimWindow : SDL3Window
         _wallAtLoad = _wall.Elapsed.TotalSeconds;
         if (!IsOverlayAvailable(_overlay))
             _overlay = OverlayKind.Material;
+        ResetView();
         ResetLauncherForScene();
+    }
+
+    private void ResetView()
+    {
+        _viewZoom = 1f;
+        _viewPanX = 0f;
+        _viewPanY = 0f;
     }
 
     private bool IsOverlayAvailable(OverlayKind k)
@@ -287,6 +302,21 @@ public sealed partial class SimWindow : SDL3Window
         if (io.WantCaptureMouse)
             return;
         var mouse = ImGui.GetMousePos();
+
+        if (io.MouseWheel != 0 && Dest.Z > 0)
+            ZoomAt(mouse, io.MouseWheel);
+
+        // Middle-drag always pans. Right-drag pans too, except in the Aim tool (right-click sets direction).
+        bool pan = ImGui.IsMouseDown(ImGuiMouseButton.Middle)
+            || (_tool != Tool.Aim && ImGui.IsMouseDown(ImGuiMouseButton.Right));
+        if (pan)
+        {
+            _viewPanX += io.MouseDelta.X;
+            _viewPanY += io.MouseDelta.Y;
+            _hoverCell = ScreenToCell(mouse);
+            return;
+        }
+
         _hoverCell = ScreenToCell(mouse);
 
         if (_hoverCell is { } hc)
@@ -318,6 +348,21 @@ public sealed partial class SimWindow : SDL3Window
                     AimSecondary(ScreenToWorld(mouse));
                 break;
         }
+    }
+
+    private void ZoomAt(Vector2 mouse, float wheel)
+    {
+        var d = Dest;
+        if (d.Z <= 0 || d.W <= 0) return;
+        float old = _viewZoom;
+        _viewZoom = Math.Clamp(old * MathF.Pow(1.15f, wheel), MinZoom, MaxZoom);
+        if (Math.Abs(_viewZoom - old) < 1e-6f) return;
+        var fit = _viewport.FitRect(Width, Height);
+        if (fit.Z <= 0) return;
+        float fx = (mouse.X - d.X) / d.Z, fy = (mouse.Y - d.Y) / d.W;
+        float newW = fit.Z * _viewZoom, newH = fit.W * _viewZoom;
+        _viewPanX = mouse.X - fx * newW - (fit.X + (fit.Z - newW) * 0.5f);
+        _viewPanY = mouse.Y - fy * newH - (fit.Y + (fit.W - newH) * 0.5f);
     }
 
     private string FormatOverlayValue(int x, int y)
@@ -418,12 +463,25 @@ public sealed partial class SimWindow : SDL3Window
         }
 
         ImGui.Separator();
-        if (ImGui.Button(_playing ? "Pause" : "Play")) _playing = !_playing;
-        if (ImGui.IsItemHovered() && _session.Busy != null) ImGui.SetTooltip("Pause takes effect when the running step returns.");
+        if (ImGui.Button(CanPause ? "Pause" : "Play")) _playing = !CanPause;
+        if (ImGui.IsItemHovered() && _session.Busy != null) ImGui.SetTooltip("Pause takes effect when the running step returns. It also cancels Play to end of event.");
         ImGui.SameLine();
         if (ImGui.Button("Step")) StepSim(1);
         ImGui.SameLine();
         if (ImGui.Button("Step x10")) StepSim(10);
+
+        bool evActive = _sim.AnyEventActive || _sim.PlayToEndActive;
+        if (!evActive) ImGui.BeginDisabled();
+        if (ImGui.Button("Play to end of event"))
+            _ = _session.PlayToEndOfEvent(_playToEndMax);
+        if (!evActive) ImGui.EndDisabled();
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            ImGui.SetTooltip(evActive
+                ? "Steps as fast as the sim can go until every launched event has settled or been handed off, then pauses and shows the sim time taken. Pause stops at the next step. Model code mid-step can't be cancelled. Stops at the sim-time cap if an event is still active."
+                : "No event is active. Launch a projectile, laser or blast first (or load a scenario that has one).");
+        ImGui.InputDouble("Max sim time (s)", ref _playToEndMax, 0, 0, "%.4g");
+        if (_playToEndMax <= 0) _playToEndMax = SimSession.DefaultPlayToEndMaxSimS;
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Safety cap: Play to end of event stops after this much additional sim time (default 30 s) if an event is still active.");
 
         ImGui.InputDouble("Step dt (s)", ref _stepDt, 0, 0, "%.6g");
         if (_stepDt <= 0) _stepDt = 1e-6;

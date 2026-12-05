@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using SandSim.Core.Harness;
 using SandSim.Core.Harness.Stub;
@@ -59,5 +60,44 @@ public class SceneCatalogTests
         Assert.Equal(stub.Materials.First(x => x.Name == "aluminium").Id, WorkbenchScene.MatchMaterial(stub.Materials, new[] { "Aluminium" }));
         Assert.Equal(stub.Materials.First(x => x.Name == "steel").Id, WorkbenchScene.MatchMaterial(stub.Materials, new[] { "titanium", "steel" }));
         Assert.Null(WorkbenchScene.MatchMaterial(stub.Materials, new[] { "unobtainium" }));
+    }
+
+    [Fact]
+    public void Margin_shrinks_and_centres_content_leaving_an_empty_border()
+    {
+        using var stub = new StubHarness();
+        var scene = new WorkbenchScene
+        {
+            Id = "wide",
+            Margin = 0.25,
+            Clear = true,
+            Ops = { new SceneOp { Op = "rect", X = 0, Y = 0, W = 1, H = 1, Material = { "aluminium", "steel" } } },
+        };
+        var report = scene.Apply(stub, "stub-hull");
+        Assert.True(report.CellsPainted > 0);
+        var g = stub.Grid;
+        var mat = new float[g.CellCount];
+        Assert.True(stub.ReadOverlay(OverlayKind.Material, mat));
+        int alu = WorkbenchScene.MatchMaterial(stub.Materials, new[] { "aluminium" })!.Value;
+        int mid = (g.Height / 2) * g.Width + g.Width / 2;
+        int left = (g.Height / 2) * g.Width + 1;
+        int right = (g.Height / 2) * g.Width + g.Width - 2;
+        Assert.Equal(alu, (int)mat[mid]);
+        Assert.Equal(0, (int)mat[left]);
+        Assert.Equal(0, (int)mat[right]);
+        int inner = (int)Math.Round(0.5 * g.Width);
+        Assert.Equal(alu, (int)mat[(g.Height / 2) * g.Width + inner]);
+    }
+
+    [Fact]
+    public void Max_start_distance_is_the_run_from_the_target_to_the_scene_edge()
+    {
+        using var stub = new StubHarness();
+        var g = stub.Grid;
+        // Direction 0° is +x, so backing up from mid-scene hits the left edge.
+        double midX = g.OriginXM + g.WidthM * 0.5, midY = g.OriginYM + g.HeightM * 0.5;
+        Assert.Equal(midX - g.OriginXM, EventGeometry.MaxDistanceBeforeTargetInside(midX, midY, 0, g), 6);
+        Assert.Equal(g.OriginXM + g.WidthM - midX, EventGeometry.MaxDistanceBeforeTargetInside(midX, midY, 180, g), 6);
+        Assert.Equal(0, EventGeometry.MaxDistanceBeforeTargetInside(g.OriginXM, midY, 0, g), 6);
     }
 }

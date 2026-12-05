@@ -31,6 +31,28 @@ public static class EventGeometry
         return (p.TargetXM - dx * back, p.TargetYM - dy * back);
     }
 
+    /// <summary>
+    /// Largest start distance that keeps the projectile's start point inside the
+    /// scene, backing up from the target against the direction of travel.
+    /// Returns 0 if the target is already on or outside that edge. If the
+    /// direction is degenerate, returns the scene diagonal.
+    /// </summary>
+    public static double MaxDistanceBeforeTargetInside(ProjectileSpec p, in GridInfo g) =>
+        MaxDistanceBeforeTargetInside(p.TargetXM, p.TargetYM, p.DirectionDeg, g);
+
+    public static double MaxDistanceBeforeTargetInside(double targetXM, double targetYM, double directionDeg, in GridInfo g)
+    {
+        var (dx, dy) = Direction(directionDeg);
+        double diag = Math.Sqrt(g.WidthM * g.WidthM + g.HeightM * g.HeightM);
+        const double eps = 1e-12;
+        double max = double.PositiveInfinity;
+        double x0 = g.OriginXM, y0 = g.OriginYM, x1 = x0 + g.WidthM, y1 = y0 + g.HeightM;
+        if (Math.Abs(dx) > eps) max = Math.Min(max, dx > 0 ? (targetXM - x0) / dx : (targetXM - x1) / dx);
+        if (Math.Abs(dy) > eps) max = Math.Min(max, dy > 0 ? (targetYM - y0) / dy : (targetYM - y1) / dy);
+        if (!double.IsFinite(max)) return diag;
+        return Math.Max(0, max);
+    }
+
     /// <summary>Velocity vector, m/s.</summary>
     public static (double X, double Y) ProjectileVelocity(ProjectileSpec p)
     {

@@ -57,6 +57,18 @@ public sealed class SimSnapshot
     public bool ScenarioFinished { get; init; }
 
     public bool Playing { get; init; }
+    /// <summary>True while the sim thread is running Play to end of event.</summary>
+    public bool PlayToEndActive { get; init; }
+    /// <summary>A launched event is still Pending or Running.</summary>
+    public bool AnyEventActive
+    {
+        get
+        {
+            foreach (var e in Events)
+                if (SimSession.IsEventActive(e.State)) return true;
+            return false;
+        }
+    }
     public string Status { get; init; } = "";
 
     public OverlayInfo DescribeOverlay(OverlayKind kind) =>

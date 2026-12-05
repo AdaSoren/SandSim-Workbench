@@ -39,6 +39,14 @@ public sealed class WorkbenchScene
     public string Description { get; set; } = "";
     /// <summary>Paint every non-vacuum canvas cell back to vacuum first.</summary>
     public bool Clear { get; set; } = true;
+    /// <summary>
+    /// Empty border as a fraction of the canvas on each side (0..0.45, default 0.25).
+    /// Ops are placed in the inner rectangle and metre sizes are scaled by (1-2*margin),
+    /// so the object is smaller and centred, leaving room for a projectile to start.
+    /// The shared contract cannot enlarge a model's grid.
+    /// </summary>
+    public double Margin { get; set; } = DefaultMargin;
+    public const double DefaultMargin = 0.25;
     public List<SceneOp> Ops { get; set; } = new();
 
     public static WorkbenchScene Load(string path) =>
@@ -66,8 +74,10 @@ public sealed class WorkbenchScene
                 for (int i = 0; i < mat.Length; i++)
                     if (mat[i] != 0) report.CellsPainted += sim.Paint(PaintOp.Vacuum(i % g.Width, i / g.Width, 0));
         }
+        double margin = Math.Clamp(Margin, 0, 0.45);
+        double scale = 1 - 2 * margin;
         foreach (var op in Ops)
-            op.Apply(sim, g, report);
+            op.Apply(sim, g, report, margin, scale);
         return report;
     }
 
@@ -106,9 +116,13 @@ public sealed class SceneOp
     /// <summary>Heat op: temperature change, K.</summary>
     public double DeltaK { get; set; }
 
-    internal void Apply(ISimHarness sim, GridInfo g, SceneLoadReport report)
+    internal void Apply(ISimHarness sim, GridInfo g, SceneLoadReport report, double margin = 0, double scale = 1)
     {
         string what = Label ?? Op;
+        double fx = margin + X * scale, fy = margin + Y * scale;
+        double w = W * scale, h = H * scale;
+        double wM = WM * scale, hM = HM * scale;
+        double thickM = ThicknessM * scale, radM = RadiusM * scale;
         int? matId = null;
         if (Op != "heat")
         {
@@ -123,15 +137,15 @@ public sealed class SceneOp
                 report.Substitutions.Add($"{what}: {Material[0]} -> {got}");
         }
 
-        int x0 = (int)Math.Round(X * g.Width), y0 = (int)Math.Round(Y * g.Height);
-        int x1 = WM > 0 ? x0 + Math.Max(1, (int)Math.Round(WM / g.CellSizeM)) : (int)Math.Round((X + W) * g.Width);
-        int y1 = HM > 0 ? y0 + Math.Max(1, (int)Math.Round(HM / g.CellSizeM)) : (int)Math.Round((Y + H) * g.Height);
-        int t = Math.Max(1, (int)Math.Round(ThicknessM / g.CellSizeM));
+        int x0 = (int)Math.Round(fx * g.Width), y0 = (int)Math.Round(fy * g.Height);
+        int x1 = wM > 0 ? x0 + Math.Max(1, (int)Math.Round(wM / g.CellSizeM)) : (int)Math.Round((fx + w) * g.Width);
+        int y1 = hM > 0 ? y0 + Math.Max(1, (int)Math.Round(hM / g.CellSizeM)) : (int)Math.Round((fy + h) * g.Height);
+        int t = Math.Max(1, (int)Math.Round(thickM / g.CellSizeM));
         Func<int, int, bool> inside = Op switch
         {
             "rect" or "heat" => (x, y) => true,
             "shell" => (x, y) => x < x0 + t || x >= x1 - t || y < y0 + t || y >= y1 - t,
-            "disc" => DiscTest(g, out x0, out y0, out x1, out y1),
+            "disc" => DiscTest(g, fx, fy, radM, out x0, out y0, out x1, out y1),
             _ => throw new InvalidDataException($"unknown scene op '{Op}'"),
         };
         x0 = Math.Clamp(x0, 0, g.Width); x1 = Math.Clamp(x1, 0, g.Width);
@@ -146,9 +160,9 @@ public sealed class SceneOp
             }
     }
 
-    private Func<int, int, bool> DiscTest(GridInfo g, out int x0, out int y0, out int x1, out int y1)
+    private static Func<int, int, bool> DiscTest(GridInfo g, double x, double y, double radiusM, out int x0, out int y0, out int x1, out int y1)
     {
-        double cx = X * g.Width, cy = Y * g.Height, r = Math.Max(0.5, RadiusM / g.CellSizeM);
+        double cx = x * g.Width, cy = y * g.Height, r = Math.Max(0.5, radiusM / g.CellSizeM);
         x0 = (int)Math.Floor(cx - r); x1 = (int)Math.Ceiling(cx + r) + 1;
         y0 = (int)Math.Floor(cy - r); y1 = (int)Math.Ceiling(cy + r) + 1;
         return (x, y) => (x + 0.5 - cx) * (x + 0.5 - cx) + (y + 0.5 - cy) * (y + 0.5 - cy) <= r * r;

@@ -60,6 +60,11 @@ public sealed partial class SimWindow
         ImGui.Checkbox("Dirty rects", ref _showDirty);
         ImGui.SameLine();
         ImGui.Checkbox("Event frames", ref _showFrames);
+        if (ImGui.Button("Reset view")) ResetView();
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Fit the scene to the window (zoom 1, no pan).");
+        ImGui.SameLine();
+        ImGui.TextDisabled($"Zoom {_viewZoom:0.##}×");
+        ImGui.TextDisabled("Wheel zooms at the cursor. Middle-drag pans; right-drag pans too, except in the Aim tool.");
         ImGui.Separator();
 
         var info = _sim.DescribeOverlay(_overlay);

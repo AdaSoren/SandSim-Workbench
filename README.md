@@ -74,7 +74,10 @@ The Scene dropdown has two groups, split by a separator line:
 - **Workbench scenes**: scenes Marie wrote. There are two kinds:
   - *Any model*: `scenes/*.json`, drawn through `ISimHarness.Paint` onto the model's
     `canvasScene`. Coordinates are fractions of the grid and materials are name lists with
-    fallbacks. Only the shared contract is used, so there's no gas fill, no components or
+    fallbacks. A `margin` (default 0.25) shrinks and centres the object, leaving empty room
+    for a projectile to start; metre sizes scale by the same factor. The shared contract
+    cannot enlarge a model's grid, so this is the only way to add a border on a canvas scene.
+    Only the shared contract is used, so there's no gas fill, no components or
     bonds beyond what the sim does with painted cells, and painted mass is booked as injected.
   - *This model only*: scenes inside an entrant's code that the workbench wrote, listed in
     `workbenchScenes` in model.json (Grok Build's `modular-ship`).
@@ -82,10 +85,21 @@ The Scene dropdown has two groups, split by a separator line:
 ## Threading
 
 All model code runs on one dedicated sim thread (`SimSession`). The UI posts requests (load,
-step, paint, launch, switch model), which run in order. It renders from the latest immutable
+step, paint, launch, switch model, play to end of event), which run in order. It renders from the latest immutable
 `SimSnapshot`: the overlay being viewed plus materials, debug rects, events, audit, metrics,
 the selected cell's InspectCell, and the viewed event frame. The UI never calls model code and
 never waits. While a request or step runs, the Sim panel shows **SIM BUSY** with its elapsed
 time and the queue length. Model code can't be cancelled, so pause, overlay changes and brush
-strokes take effect when the running step returns. Quitting while the sim is busy abandons the
-background thread.
+strokes take effect when the running step returns. **Play to end of event** steps as fast as the
+sim can go until every launched event is no longer Pending or Running (Settled, MergedInto or
+Aborted means it has handed off), then pauses and reports the sim time taken. Pause cancels it
+at the next step boundary. A configurable cap (default 30 s of additional sim time) stops it if
+an event is still active. The button is disabled when no event is active. Quitting while the sim
+is busy abandons the background thread.
+
+The sim view zooms with the mouse wheel around the cursor (0.25× to 32×). Middle-drag pans;
+right-drag pans too, except in the Aim tool, where right-click sets the launch direction.
+**Reset view** in the View panel fits the scene to the window again. The view resets when a
+scene or model is loaded. In the Event Launcher, target X/Y are sliders over the scene extent
+in metres, and start distance is a slider from 0 to the largest distance that keeps the start
+point inside the scene along the incoming direction (Ctrl+click types an exact value).

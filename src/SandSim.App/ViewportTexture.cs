@@ -33,26 +33,39 @@ internal sealed class ViewportTexture : IDisposable
     }
 
     /// <summary>
-    /// Letterbox the framebuffer into the window, using integer scale when the
-    /// window is large enough, nearest-neighbour filtering always.
+    /// The letterboxed dest (zoom 1, no pan): integer scale when the window is
+    /// large enough. W = 0 if the texture isn't ready.
     /// </summary>
-    public void BlitToWindow(int windowWidth, int windowHeight)
+    public System.Numerics.Vector4 FitRect(int windowWidth, int windowHeight)
     {
-        if (_texture == 0 || _width == 0 || _height == 0)
-            return;
-
+        if (_width == 0 || _height == 0)
+            return default;
         float scale = Math.Min((float)windowWidth / _width, (float)windowHeight / _height);
         if (scale >= 1f)
             scale = MathF.Floor(scale);
         if (scale <= 0f)
-            return;
+            return default;
+        float w = _width * scale, h = _height * scale;
+        return new System.Numerics.Vector4((windowWidth - w) * 0.5f, (windowHeight - h) * 0.5f, w, h);
+    }
 
-        float w = _width * scale;
-        float h = _height * scale;
+    /// <summary>
+    /// Letterbox the framebuffer into the window, then apply zoom (around the
+    /// fitted centre) and pan in window pixels. Nearest-neighbour always.
+    /// </summary>
+    public void BlitToWindow(int windowWidth, int windowHeight, float zoom = 1f, float panX = 0f, float panY = 0f)
+    {
+        if (_texture == 0)
+            return;
+        var fit = FitRect(windowWidth, windowHeight);
+        if (fit.Z <= 0 || fit.W <= 0)
+            return;
+        zoom = Math.Max(zoom, 1e-4f);
+        float w = fit.Z * zoom, h = fit.W * zoom;
         var dst = new SDL.FRect
         {
-            X = (windowWidth - w) * 0.5f,
-            Y = (windowHeight - h) * 0.5f,
+            X = fit.X + (fit.Z - w) * 0.5f + panX,
+            Y = fit.Y + (fit.W - h) * 0.5f + panY,
             W = w,
             H = h
         };

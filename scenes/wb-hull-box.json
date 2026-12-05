@@ -1,6 +1,7 @@
 {
   "id": "wb-hull-box",
-  "description": "Workbench (any model): a closed aluminium box with 3 cm walls and a steel equipment block inside, in vacuum. Interior is vacuum too: neutral scenes can't fill gas.",
+  "description": "Workbench (any model): a closed aluminium box with 3 cm walls and a steel equipment block inside, in vacuum. Interior is vacuum too: neutral scenes can't fill gas. A 25% margin on each side shrinks and centres it, leaving room for a projectile to start.",
+  "margin": 0.25,
   "clear": true,
   "ops": [
     { "op": "shell", "label": "hull", "x": 0.4, "y": 0.15, "w": 0.5, "h": 0.7, "thicknessM": 0.03, "material": ["aluminium", "aluminum", "steel", "wall"] },

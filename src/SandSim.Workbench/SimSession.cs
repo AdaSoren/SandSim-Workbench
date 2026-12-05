@@ -46,6 +46,8 @@ public sealed class SimSession : IDisposable
 
     // Shared settings (UI writes, sim thread reads).
     private volatile bool _playing;
+    private volatile bool _playToEnd;
+    private double _playToEndMaxSimS = DefaultPlayToEndMaxSimS;
     private double _simSpeed = 0.1, _stepDt = 0.01;
     private volatile int _overlay;
     private (int X, int Y)? _selected;
@@ -87,10 +89,42 @@ public sealed class SimSession : IDisposable
         }
     }
 
+    /// <summary>Maximum additional sim time <see cref="PlayToEndOfEvent"/> will run, seconds. Default 30.</summary>
+    public const double DefaultPlayToEndMaxSimS = 30;
+
+    /// <summary>
+    /// An event is still in flight: launched but not yet touching anything
+    /// (<see cref="EventState.Pending"/>), or in progress (<see cref="EventState.Running"/>).
+    /// Settled, merged-into and aborted events have handed off.
+    /// </summary>
+    public static bool IsEventActive(EventState state) => state is EventState.Pending or EventState.Running;
+
+    public static bool HasActiveEvent(IEnumerable<EventStatus> events)
+    {
+        foreach (var e in events)
+            if (IsEventActive(e.State)) return true;
+        return false;
+    }
+
     public bool Playing
     {
         get => _playing;
-        set { _playing = value; _wake.Set(); }
+        set
+        {
+            _playing = value;
+            // Pause cancels play-to-end at the next step boundary (the running step itself can't be interrupted).
+            if (!value) _playToEnd = false;
+            _wake.Set();
+        }
+    }
+
+    /// <summary>True while <see cref="PlayToEndOfEvent"/> is stepping.</summary>
+    public bool PlayToEndActive => _playToEnd;
+
+    public double PlayToEndMaxSimS
+    {
+        get => Volatile.Read(ref _playToEndMaxSimS);
+        set => Volatile.Write(ref _playToEndMaxSimS, Math.Max(1e-9, value));
     }
 
     public double SimSpeed { get => Volatile.Read(ref _simSpeed); set => Volatile.Write(ref _simSpeed, Math.Max(1e-12, value)); }
@@ -202,6 +236,97 @@ public sealed class SimSession : IDisposable
             return (ok, id, err);
         });
 
+    /// <summary>
+    /// Step as fast as the sim can go until no launched event is still
+    /// <see cref="EventState.Pending"/> or <see cref="EventState.Running"/>,
+    /// then pause and publish. If none is active, does nothing.
+    /// Stops at <paramref name="maxSimS"/> additional sim time (default
+    /// <see cref="PlayToEndMaxSimS"/>, 30 s) or when <see cref="Playing"/>
+    /// is set to false (Pause), at the next step boundary. Model code in the
+    /// current step can't be cancelled.
+    /// </summary>
+    public Task<PlayToEndResult> PlayToEndOfEvent(double? maxSimS = null)
+    {
+        double cap = maxSimS ?? PlayToEndMaxSimS;
+        if (cap <= 0) cap = DefaultPlayToEndMaxSimS;
+        return Invoke("Play to end of event", _ => DoPlayToEnd(cap));
+    }
+
+    private PlayToEndResult DoPlayToEnd(double maxSimS)
+    {
+        var sim = RequireSim();
+        if (!HasActiveEvent(sim.Events))
+        {
+            _status = "Play to end of event: no event is active.";
+            return new PlayToEndResult("none", 0, 0, false);
+        }
+
+        _playing = false;
+        _playToEnd = true;
+        double t0 = sim.SimTime;
+        var wall = Stopwatch.StartNew();
+        string outcome = "settled";
+        long lastPublish = _clock.Elapsed.Ticks;
+        try
+        {
+            while (_playToEnd)
+            {
+                if (!HasActiveEvent(sim.Events))
+                {
+                    outcome = "settled";
+                    break;
+                }
+                double elapsed = sim.SimTime - t0;
+                if (elapsed >= maxSimS - 1e-15)
+                {
+                    outcome = "cap";
+                    break;
+                }
+                double dt = Math.Min(StepDt, maxSimS - elapsed);
+                if (dt <= 1e-15)
+                {
+                    outcome = "cap";
+                    break;
+                }
+                _busyLabel = $"Play to end of event: {elapsed + dt:G4} / {maxSimS:G4} s sim";
+                if (!DoStep(dt))
+                {
+                    outcome = "failed";
+                    break;
+                }
+                if (_clock.Elapsed.Ticks - lastPublish >= PublishInterval.Ticks)
+                {
+                    Publish();
+                    lastPublish = _clock.Elapsed.Ticks;
+                }
+            }
+            if (outcome != "failed")
+            {
+                if (!HasActiveEvent(sim.Events)) outcome = "settled";
+                else if (!_playToEnd) outcome = "pause";
+                else outcome = "cap";
+            }
+        }
+        finally
+        {
+            _playToEnd = false;
+            _playing = false;
+        }
+
+        double simElapsed = sim.SimTime - t0;
+        bool still = HasActiveEvent(sim.Events);
+        _status = outcome switch
+        {
+            "settled" => $"Play to end of event: events settled after {simElapsed:G4} s sim time ({wall.Elapsed.TotalSeconds:F1} s wall).",
+            "cap" => $"Play to end of event: stopped at the {maxSimS:G4} s sim-time cap after {simElapsed:G4} s sim time; an event is still active.",
+            "pause" => $"Play to end of event: paused after {simElapsed:G4} s sim time.",
+            _ => _status,
+        };
+        var result = new PlayToEndResult(outcome, simElapsed, wall.Elapsed.TotalSeconds, still);
+        Publish(); // so the Task and Snapshot agree as soon as the caller gets the result
+        return result;
+    }
+
     private void Enqueue(string label, Action action)
     {
         Interlocked.Increment(ref _pending);
@@ -271,6 +396,7 @@ public sealed class SimSession : IDisposable
         catch (Exception e)
         {
             _playing = false;
+            _playToEnd = false;
             _status = $"{label} failed: {e.GetType().Name}: {e.Message}";
         }
         finally { Interlocked.Exchange(ref _busySinceTicks, 0); }
@@ -373,7 +499,7 @@ public sealed class SimSession : IDisposable
         var sim = _model?.Harness;
         if (sim == null)
         {
-            Volatile.Write(ref _snapshot, new SimSnapshot { Version = ++_version, LoadGeneration = _loadGeneration, Status = _status, Playing = _playing });
+            Volatile.Write(ref _snapshot, new SimSnapshot { Version = ++_version, LoadGeneration = _loadGeneration, Status = _status, Playing = _playing, PlayToEndActive = _playToEnd });
             return;
         }
         try
@@ -450,6 +576,7 @@ public sealed class SimSession : IDisposable
                 ScenarioDurationS = _scenario?.Scenario.DurationS ?? 0,
                 ScenarioFinished = _scenario?.Finished ?? false,
                 Playing = _playing,
+                PlayToEndActive = _playToEnd,
                 Status = _status,
             });
         }
@@ -457,7 +584,7 @@ public sealed class SimSession : IDisposable
         {
             _playing = false;
             _status = $"Snapshot failed: {e.GetType().Name}: {e.Message}";
-            Volatile.Write(ref _snapshot, new SimSnapshot { Version = ++_version, LoadGeneration = _loadGeneration, Status = _status, Model = _model?.Entry });
+            Volatile.Write(ref _snapshot, new SimSnapshot { Version = ++_version, LoadGeneration = _loadGeneration, Status = _status, Model = _model?.Entry, PlayToEndActive = _playToEnd });
         }
     }
 
@@ -478,3 +605,7 @@ public sealed class SimSession : IDisposable
         _wake.Dispose();
     }
 }
+
+/// <summary>How <see cref="SimSession.PlayToEndOfEvent"/> stopped.</summary>
+/// <param name="Outcome">settled, cap, pause, none (no event was active), or failed.</param>
+public readonly record struct PlayToEndResult(string Outcome, double SimElapsedS, double WallS, bool EventsStillActive);
