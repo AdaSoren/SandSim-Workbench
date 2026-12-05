@@ -17,11 +17,20 @@ public static class RunnerHost
         return root != null ? Path.Combine(root, "scenes") : null;
     }
 
-    /// <summary>Load a scene by key or id (model or workbench). Returns the paint report for neutral scenes.</summary>
+    private static IReadOnlyList<SceneSpec>? _official;
+    /// <summary>The official metre-based v2 scenes found in the scenes folder.</summary>
+    public static IReadOnlyList<SceneSpec> OfficialScenes()
+    {
+        if (_official != null) return _official;
+        string? dir = ScenesDirectory();
+        return _official = dir != null ? SceneFiles.LoadFolder(dir) : new List<SceneSpec>();
+    }
+
+    /// <summary>Load a scene by key or id (model, workbench or official v2). Returns the paint/native report for neutral and official scenes.</summary>
     public static SceneLoadReport? LoadScene(ISimHarness sim, ModelEntry entry, IReadOnlyList<WorkbenchScene> neutral, string keyOrId)
     {
-        var scenes = SceneCatalog.Build(sim, entry, neutral);
-        var scene = SceneCatalog.Find(scenes, keyOrId) ?? throw new ArgumentException($"{entry.DisplayName} has no scene '{keyOrId}'.");
+        var scenes = SceneCatalog.Build(sim, entry, neutral, OfficialScenes());
+        var scene = SceneCatalog.FindForScenario(scenes, keyOrId) ?? throw new ArgumentException($"{entry.DisplayName} has no scene '{keyOrId}'.");
         return SceneCatalog.Load(sim, entry, scene);
     }
 
@@ -32,7 +41,7 @@ public static class RunnerHost
         using var m = catalog.Load(entry);
         var sim = m.Harness;
         double loadS = sw.Elapsed.TotalSeconds;
-        var scenes = SceneCatalog.Build(sim, entry, neutral);
+        var scenes = SceneCatalog.Build(sim, entry, neutral, OfficialScenes());
         double dt = sim.SuggestedDt > 0 ? sim.SuggestedDt : 1e-3;
         sw.Restart();
         for (int i = 0; i < steps; i++)

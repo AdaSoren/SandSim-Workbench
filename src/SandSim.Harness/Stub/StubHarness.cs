@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 
 namespace SandSim.Core.Harness.Stub;
@@ -34,7 +35,7 @@ public sealed class StubHarness : ISimHarness
 
     private static readonly SceneInfo[] SceneList =
     {
-        new("stub-hull", "Steel hull (12.8 x 8 m, 5 cm cells) with air inside, a sand floor and an aluminium tank (component 3). Vacuum outside."),
+        new("stub-hull", "Steel hull (12.8 x 8 m, 5 cm cells) with air inside, a rock floor and an aluminium tank (component 3). Vacuum outside."),
         new("stub-plate", "Plastic plate (8 cm thick, 1 cm cells) standing in vacuum."),
     };
 
@@ -58,6 +59,8 @@ public sealed class StubHarness : ISimHarness
     private int[] _dirty = Array.Empty<int>(); // per chunk: minX, minY, maxX, maxY (cells)
     private double _injectedMass;
     private double _injectedEnergy;
+    private readonly List<ComponentInfo> _components = new();
+    private double[] _peakTemp = Array.Empty<double>();
 
     public StubHarness()
     {
@@ -91,6 +94,7 @@ public sealed class StubHarness : ISimHarness
         _injectedMass = 0;
         _injectedEnergy = 0;
         SimTime = 0;
+        _components.Clear();
 
         switch (sceneId)
         {
@@ -98,17 +102,164 @@ public sealed class StubHarness : ISimHarness
                 Allocate(new GridInfo(256, 160, 0.05));
                 FillRect(64, 32, 160, 112, "steel", 1);           // hull block
                 FillRect(68, 36, 152, 104, "vacuum", 0, CabinPressurePa); // cabin (air)
-                FillRect(68, 124, 152, 16, "sand", 2, CabinPressurePa);
+                FillRect(68, 124, 152, 16, "rock", 2, CabinPressurePa);
                 FillRect(170, 96, 30, 28, "aluminium", 3, CabinPressurePa);
+                RecordComponents("hull", "floor", "tank");
                 break;
             case "stub-plate":
                 Allocate(new GridInfo(256, 128, 0.01));
                 FillRect(150, 16, 8, 96, "plastic", 1);
+                RecordComponents("plate");
                 break;
             default:
                 throw new ArgumentException($"Unknown stub scene '{sceneId}'.", nameof(sceneId));
         }
         CurrentSceneId = sceneId;
+    }
+
+    public bool SupportsSceneSpec => true;
+
+    /// <summary>
+    /// Builds an official metre-based scene on the stub's grid at the spec's base cell size. Materials by name,
+    /// component tags and gas pressure are kept; bonds, gravity and refinement are ignored (the stub has no physics).
+    /// </summary>
+    public bool TryLoadSceneSpec(SceneSpec spec, out string? error)
+    {
+        var problems = spec.Validate();
+        if (problems.Count > 0) { error = "invalid scene: " + string.Join("; ", problems.Take(3)); return false; }
+        var r = SceneRaster.Rasterize(spec);
+        var ids = new int[r.Palette.Count];
+        for (int i = 0; i < ids.Length; i++)
+        {
+            ids[i] = MaterialId(r.Palette[i]);
+            if (ids[i] < 0) { error = $"stub has no material '{r.Palette[i]}'"; return false; }
+        }
+        _events.Clear();
+        _eventStatus.Clear();
+        _injectedMass = 0;
+        _injectedEnergy = 0;
+        SimTime = 0;
+        Allocate(r.Grid);
+        int n = r.Grid.CellCount;
+        for (int i = 0; i < n; i++)
+        {
+            int m = ids[r.Material[i]];
+            _mat[i] = m;
+            _comp[i] = r.Component[i];
+            if (m != 0) _temp[i] = r.TemperatureK[i];
+            else if (r.GasSpecies[i] >= 0 && r.GasPressurePa[i] > 0)
+            {
+                _pressure[i] = r.GasPressurePa[i];
+                _temp[i] = r.GasTemperatureK[i];
+            }
+        }
+        _peakTemp = new double[n];
+        Array.Copy(_temp, _peakTemp, n);
+        _components.Clear();
+        double cm = CellMass;
+        foreach (var c in r.ComponentInfos)
+            _components.Add(new ComponentInfo(c.Id, c.Tag, c.InitialCells, c.InitialCells * cm, 0));
+        CurrentSceneId = spec.Id;
+        error = null;
+        return true;
+    }
+
+    private void RecordComponents(params string[] tags)
+    {
+        var counts = new int[tags.Length + 1];
+        for (int i = 0; i < _mat.Length; i++)
+            if (_mat[i] != 0 && _comp[i] > 0 && _comp[i] <= tags.Length) counts[_comp[i]]++;
+        double cm = CellMass;
+        for (int k = 0; k < tags.Length; k++)
+            _components.Add(new ComponentInfo(k + 1, tags[k], counts[k + 1], counts[k + 1] * cm, 0));
+        _peakTemp = new double[_mat.Length];
+        Array.Copy(_temp, _peakTemp, _mat.Length);
+    }
+
+    public IReadOnlyList<ComponentInfo> Components => _components;
+
+    private void UpdatePeakTemperature()
+    {
+        if (_peakTemp.Length != _temp.Length) return;
+        for (int i = 0; i < _temp.Length; i++)
+            if (_mat[i] != 0 && _temp[i] > _peakTemp[i]) _peakTemp[i] = _temp[i];
+    }
+
+    /// <summary>
+    /// Stub health = cells remaining, minus half the cells the stub marked damaged, as a fraction of the initial cells.
+    /// Not physics: it only exercises the plumbing (tools, bench, tests).
+    /// </summary>
+    public bool ReadComponentHealth(List<ComponentHealth> dest)
+    {
+        int nc = _components.Count;
+        var cells = new int[nc + 1];
+        var damaged = new int[nc + 1];
+        var tsum = new double[nc + 1];
+        var tmax = new double[nc + 1];
+        var peak = new double[nc + 1];
+        for (int i = 0; i < _mat.Length; i++)
+        {
+            int c = _comp[i];
+            if (c <= 0 || c > nc) continue;
+            if (_peakTemp.Length == _mat.Length) peak[c] = Math.Max(peak[c], Math.Max(_peakTemp[i], _mat[i] != 0 ? _temp[i] : 0));
+            if (_mat[i] == 0) continue;
+            cells[c]++;
+            if (_damage[i] > 0) damaged[c]++;
+            tsum[c] += _temp[i];
+            tmax[c] = Math.Max(tmax[c], _temp[i]);
+        }
+        double cm = CellMass;
+        foreach (var info in _components)
+        {
+            int c = info.Id;
+            double init = Math.Max(1, info.InitialCells);
+            double health = info.InitialCells == 0 ? 1 : Math.Clamp((cells[c] - 0.5 * damaged[c]) / init, 0, 1);
+            dest.Add(new ComponentHealth
+            {
+                ComponentId = c, Health = health, CellsRemaining = cells[c], MassRemainingKg = cells[c] * cm, BondsIntact = 0,
+                PeakTemperatureK = peak[c] > 0 ? peak[c] : double.NaN,
+                MeanTemperatureK = cells[c] > 0 ? tsum[c] / cells[c] : double.NaN,
+                MaxTemperatureK = tmax[c] > 0 ? tmax[c] : double.NaN,
+                VacuumExposedFraction = double.NaN, ContentsRetainedFraction = double.NaN,
+            });
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// In-flight projectiles only, with CellCount 0: the stub does not draw a projectile until it stamps it at impact,
+    /// so it does NOT meet the brief's "bodies are real cells" rule. It reports positions so tools can be exercised.
+    /// </summary>
+    public bool ReadBodies(List<BodyState> dest)
+    {
+        foreach (var ev in _events)
+        {
+            if (ev.State is not (EventState.Pending or EventState.Running) || ev.Spec is not ProjectileSpec p) continue;
+            dest.Add(new BodyState
+            {
+                Id = ev.Id, Kind = BodyKind.Projectile, EventId = ev.Id, MaterialId = Math.Max(0, MaterialId(p.Material)),
+                XM = ev.PosX, YM = ev.PosY, AngleRad = ev.Angle * Math.PI / 180.0, VxMs = ev.VelX, VyMs = ev.VelY, OmegaRadS = p.SpinRadS,
+                MassKg = EventGeometry.Mass(p, StubDensityKgM3, SlabDepthM), CellCount = 0,
+            });
+        }
+        return true;
+    }
+
+    public int EventFrameCount(int eventId)
+    {
+        if (eventId < 1 || eventId > _events.Count) return 0;
+        var ev = _events[eventId - 1];
+        return (ev.First != null ? 1 : 0) + (ev.Last != null ? 1 : 0);
+    }
+
+    public FrameSnapshot? GetEventFrameAt(int eventId, int index)
+    {
+        if (eventId < 1 || eventId > _events.Count) return null;
+        var ev = _events[eventId - 1];
+        var frames = new List<FrameSnapshot>(2);
+        if (ev.First != null) frames.Add(ev.First);
+        if (ev.Last != null) frames.Add(ev.Last);
+        return (uint)index < (uint)frames.Count ? frames[index] : null;
     }
 
     private void Allocate(GridInfo g)
@@ -171,6 +322,7 @@ public sealed class StubHarness : ISimHarness
             }
         }
         SimTime += dt;
+        UpdatePeakTemperature();
         foreach (var ev in _events)
         {
             if (ev.PendingLastFrame)
@@ -586,15 +738,26 @@ public sealed class StubHarness : ISimHarness
                 switch (op.Kind)
                 {
                     case PaintKind.SetMaterial:
-                        if (op.MaterialId < 0 || op.MaterialId >= _materials.Count || _mat[i] == op.MaterialId) continue;
+                        if (op.MaterialId < 0 || op.MaterialId >= _materials.Count) continue;
+                        if (_mat[i] == op.MaterialId)
+                        {
+                            if (op.MaterialId == 0 || op.ComponentId == 0 || _comp[i] == op.ComponentId) continue;
+                            _comp[i] = op.ComponentId; // same material, new component tag
+                            break;
+                        }
                         RemoveCell(i, cellMass);
                         if (op.MaterialId != 0)
                         {
                             _mat[i] = op.MaterialId;
+                            if (op.ComponentId != 0) _comp[i] = op.ComponentId; // 0 = leave unchanged
                             _temp[i] = AmbientK;
                             _injectedMass += cellMass;
                             _injectedEnergy += cellMass * StubHeatCapacity * AmbientK;
                         }
+                        break;
+                    case PaintKind.SetComponent:
+                        if (_mat[i] == 0 || _comp[i] == op.ComponentId) continue;
+                        _comp[i] = op.ComponentId;
                         break;
                     case PaintKind.AddHeat:
                         if (_mat[i] == 0) continue;

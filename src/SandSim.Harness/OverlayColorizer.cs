@@ -25,7 +25,7 @@ public static class OverlayColorizer
     };
 
     public static bool IsCategorical(OverlayKind kind) =>
-        kind is OverlayKind.Material or OverlayKind.ComponentId or OverlayKind.ChunkDebug;
+        kind is OverlayKind.Material or OverlayKind.ComponentId or OverlayKind.BodyId or OverlayKind.ChunkDebug;
 
     /// <summary>Colourise <paramref name="values"/> into <paramref name="rgba"/> (length values.Length * 4).</summary>
     public static void Render(OverlayKind kind, ReadOnlySpan<float> values, IReadOnlyList<MaterialInfo> materials,
@@ -49,6 +49,7 @@ public static class OverlayColorizer
                     c = ((byte)(m.r / 3), (byte)(m.g / 3), (byte)(m.b / 3));
                     break;
                 case OverlayKind.ComponentId:
+                case OverlayKind.BodyId:
                     c = float.IsNaN(v) || v <= 0 ? ((byte)40, (byte)40, (byte)44) : CategoryColor((int)v);
                     break;
                 default:

@@ -68,7 +68,7 @@ public sealed class TimelineFrame
 
     public static long EstimateBytes(FrameSnapshot snap, int eventCount)
     {
-        long n = 128 + eventCount * 64 + snap.Rects.Count * 32;
+        long n = 128 + eventCount * 64 + snap.Rects.Count * 32 + snap.Bodies.Count * 96 + snap.Health.Count * 80;
         foreach (var kv in snap.Overlays)
             n += 16 + (long)kv.Value.Length * 4;
         return n;

@@ -58,7 +58,7 @@ public class SceneCatalogTests
     {
         using var stub = new StubHarness();
         Assert.Equal(stub.Materials.First(x => x.Name == "aluminium").Id, WorkbenchScene.MatchMaterial(stub.Materials, new[] { "Aluminium" }));
-        Assert.Equal(stub.Materials.First(x => x.Name == "steel").Id, WorkbenchScene.MatchMaterial(stub.Materials, new[] { "titanium", "steel" }));
+        Assert.Equal(stub.Materials.First(x => x.Name == "steel").Id, WorkbenchScene.MatchMaterial(stub.Materials, new[] { "unobtainium", "steel" }));
         Assert.Null(WorkbenchScene.MatchMaterial(stub.Materials, new[] { "unobtainium" }));
     }
 

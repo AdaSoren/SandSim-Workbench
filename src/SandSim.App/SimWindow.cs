@@ -87,7 +87,8 @@ public sealed partial class SimWindow : SDL3Window
         string? root = WorkbenchPaths.FindRepoRoot();
         var neutral = WorkbenchScene.LoadFolder(root != null ? System.IO.Path.Combine(root, "scenes") : null);
         if (root != null) _scenarioPath = System.IO.Path.Combine(root, "scenarios", "stub", "stub-bullet-hull.json");
-        _session = new SimSession(catalog, neutral) { SimSpeed = _simSpeed };
+        var official = root != null ? SceneFiles.LoadFolder(System.IO.Path.Combine(root, "scenes")) : new List<SceneSpec>();
+        _session = new SimSession(catalog, neutral, official) { SimSpeed = _simSpeed };
         var first = catalog.Find(initialModel) ?? catalog.Entries.FirstOrDefault(e => !e.IsBuiltIn && e.Problem == null) ?? catalog.Entries[0];
         _session.SwitchModel(first, keepScene: false);
         _framebuffer = new SimFramebuffer(1, 1);
@@ -147,6 +148,7 @@ public sealed partial class SimWindow : SDL3Window
         DrawEventsPanel();
         DrawTimelinePanel();
         DrawAuditPanel();
+        DrawComponentsPanel();
     }
 
     public override void HandleEvent(SDL.Event ev)
@@ -500,6 +502,7 @@ public sealed partial class SimWindow : SDL3Window
         // The launch preview is the spec being edited, not the launched projectile: only on the live view.
         if (_showPreview && histOverlay == null && frame == null)
             DrawLaunchPreview(dl);
+        DrawBodyMarkers(dl);
         if (_showProjectiles)
             DrawProjectileTracks(dl, histOverlay?.SimTime ?? frame?.SimTime ?? _sim.SimTime);
 

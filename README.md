@@ -81,6 +81,30 @@ The Scene dropdown has two groups, split by a separator line:
     bonds beyond what the sim does with painted cells, and painted mass is booked as injected.
   - *This model only*: scenes inside an entrant's code that the workbench wrote, listed in
     `workbenchScenes` in model.json (Grok Build's `modular-ship`).
+  - *Official v2 scenes*: metre-based files in `scenes/` (the same files the v2 starter ships).
+    They show as `<id>  (official v2)`. A model that implements `TryLoadSceneSpec` loads them
+    itself (native: gas fills, component tags, bonds, its own cell size). A model that does not
+    (both pass-1 entrants) gets them *painted* onto its canvas scene, shrunk uniformly to fit with an
+    empty border, with material fallbacks; gas, bonds and component tags are skipped and listed in the
+    load report. That is enough to look at the geometry, not to benchmark: aim points in a scenario are in
+    scene metres and do not map onto a shrunk canvas. The scene folder loader tells the two formats apart
+    (`widthM` + `ops` = official).
+
+## Bodies and component health (v2)
+
+Optional `ISimHarness` members (default interface members, so old entrants answer "not supported"):
+`ReadBodies`, `Components`, `ReadComponentHealth`, plus `EventFrameCount` / `GetEventFrameAt` and
+`BeginReplay`. The App shows them in the "Components + bodies" window (health bars, cells, mass, peak
+temperature, vacuum exposure; body list) and as markers with a velocity arrow in the viewport. Timeline frames carry
+bodies and health too, so scrubbing shows them at that moment.
+
+## Bench
+
+`SandSim.Runner bench <scenario.json> [--scene S] [--model NAME] [--runs N] [--warmup N] [--seed K] [--threads T|off] [--parallel N] [--battle N] [--out DIR]`
+times launch to health-ready (Stopwatch around launch, stepping until every event settles, and the health
+query) at seeded aim points from the scenario's `aim` window, and writes `bench.csv` and `bench.json`. Targets from the scenario's `targets` block are reported, never enforced.
+`--threads` sets `SANDSIM_THREADS` (default 6, the P-core cap). The stub has no physics, so its numbers only prove the plumbing.
+`scenarios/v2/` holds the official bench and acceptance scenarios.
 
 ## Threading
 

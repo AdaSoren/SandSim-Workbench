@@ -23,6 +23,7 @@ public sealed class SimSession : IDisposable
 {
     private readonly ModelCatalog _catalog;
     private readonly IReadOnlyList<WorkbenchScene> _neutralScenes;
+    private readonly IReadOnlyList<SceneSpec> _officialScenes;
     private readonly ConcurrentQueue<Request> _queue = new();
     private readonly AutoResetEvent _wake = new(false);
     private readonly Thread _thread;
@@ -65,10 +66,11 @@ public sealed class SimSession : IDisposable
     private readonly List<ProjectileTrack> _tracks = new();
     private double _approachCellsPerFrame = 2;
 
-    public SimSession(ModelCatalog catalog, IReadOnlyList<WorkbenchScene>? neutralScenes = null)
+    public SimSession(ModelCatalog catalog, IReadOnlyList<WorkbenchScene>? neutralScenes = null, IReadOnlyList<SceneSpec>? officialScenes = null)
     {
         _catalog = catalog;
         _neutralScenes = neutralScenes ?? Array.Empty<WorkbenchScene>();
+        _officialScenes = officialScenes ?? Array.Empty<SceneSpec>();
         _thread = new Thread(Loop, 64 * 1024 * 1024) { IsBackground = true, Name = "sim" };
         _thread.Start();
     }
@@ -222,7 +224,7 @@ public sealed class SimSession : IDisposable
                 var entry = _catalog.Find(scenario.Harness) ?? throw new InvalidOperationException($"Scenario wants model '{scenario.Harness}', which the workbench doesn't have.");
                 DoSwitchModel(entry, null);
             }
-            DoLoadScene(scenario.Scene);
+            DoLoadScene(scenario.Scene, forScenario: true);
             _scenario = new ScenarioPlayer(RequireSim(), scenario, loadScene: false);
             if (scenario.StepDtS is > 0) StepDt = scenario.StepDtS.Value;
             _status = $"Scenario '{scenario.Name}' loaded: {scenario.Events.Count} events over {scenario.DurationS:G4} s.";
@@ -538,7 +540,7 @@ public sealed class SimSession : IDisposable
             return;
         }
         var sim = _model.Harness;
-        _scenes = SceneCatalog.Build(sim, entry, _neutralScenes);
+        _scenes = SceneCatalog.Build(sim, entry, _neutralScenes, _officialScenes);
         string? note = null;
         SceneEntry? target = keepSceneKey != null ? SceneCatalog.Find(_scenes, keepSceneKey) : null;
         if (keepSceneKey != null && target == null)
@@ -546,7 +548,7 @@ public sealed class SimSession : IDisposable
         target ??= (sim.CurrentSceneId != null ? SceneCatalog.Find(_scenes, sim.CurrentSceneId) : null) ?? _scenes.FirstOrDefault();
         if (target != null)
         {
-            bool alreadyLoaded = target.Neutral == null && sim.CurrentSceneId == target.Id;
+            bool alreadyLoaded = target.Neutral == null && target.Official == null && sim.CurrentSceneId == target.Id;
             if (!alreadyLoaded) DoLoadScene(target.Key);
             else { _sceneKey = target.Key; AfterLoad(null); }
         }
@@ -555,10 +557,10 @@ public sealed class SimSession : IDisposable
         _status = $"Loaded {entry.DisplayName}{commit}. " + (note != null ? note + " " : "") + _status;
     }
 
-    private void DoLoadScene(string keyOrId)
+    private void DoLoadScene(string keyOrId, bool forScenario = false)
     {
         var sim = RequireSim();
-        var entry = SceneCatalog.Find(_scenes, keyOrId) ?? throw new InvalidOperationException($"{_model!.Entry.DisplayName} has no scene '{keyOrId}'.");
+        var entry = (forScenario ? SceneCatalog.FindForScenario(_scenes, keyOrId) : SceneCatalog.Find(_scenes, keyOrId)) ?? throw new InvalidOperationException($"{_model!.Entry.DisplayName} has no scene '{keyOrId}'.");
         _scenario = null;
         _busyLabel = $"Loading scene {entry.Id}";
         var report = SceneCatalog.Load(sim, _model!.Entry, entry);
@@ -613,6 +615,10 @@ public sealed class SimSession : IDisposable
             var events = sim.Events.ToArray();
             var metrics = new Dictionary<string, double>();
             sim.ReadMetrics(metrics);
+            var bodies = new List<BodyState>();
+            if (!sim.ReadBodies(bodies)) bodies.Clear();
+            var health = new List<ComponentHealth>();
+            if (!sim.ReadComponentHealth(health)) health.Clear();
 
             (int X, int Y)? sel;
             (int Id, EventFrameWhich Which)? view;
@@ -655,6 +661,9 @@ public sealed class SimSession : IDisposable
                 Events = events,
                 Audit = sim.ReadAudit(),
                 Metrics = metrics,
+                Bodies = bodies,
+                Components = sim.Components.ToArray(),
+                Health = health,
                 LastStep = _lastStep,
                 LastStepWallS = _lastStepWall,
                 SelectedCell = sel,

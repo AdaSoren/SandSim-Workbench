@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using SandSim.Core.Harness;
 using SandSim.Runner;
@@ -7,13 +8,15 @@ using SandSim.Workbench;
 // SandSim.Runner (workbench): headless scenario runner over any model plugin. No display needed.
 //
 //   SandSim.Runner run <scenario.json> [--out DIR] [--model NAME] [--fail-on-audit]
+//   SandSim.Runner bench <scenario.json> [--scene S] [--model NAME] [--runs N] [--warmup N] [--seed N] [--threads N|off]
+//                        [--parallel N] [--battle N] [--out DIR]     time launch-to-health-ready at seeded aim points
 //   SandSim.Runner list                 models, their commits, and their scenes by source
 //   SandSim.Runner smoke [--model NAME] [--steps N]   load each model (or one) and step its first scene
 //   SandSim.Runner example <kind>       print an example spec (projectile | laser | blast) or scenario
 
 if (args.Length == 0 || args[0] is "-h" or "--help" or "help")
 {
-    Console.WriteLine("Usage:\n  SandSim.Runner run <scenario.json> [--out DIR] [--model NAME] [--fail-on-audit]\n  SandSim.Runner list\n  SandSim.Runner smoke [--model NAME] [--steps N]\n  SandSim.Runner example projectile|laser|blast|scenario\n\n--harness is accepted as an alias of --model. Models: stub plus models/*/model.json.");
+    Console.WriteLine("Usage:\n  SandSim.Runner run <scenario.json> [--out DIR] [--model NAME] [--fail-on-audit]\n  SandSim.Runner bench <scenario.json> [--scene S] [--model NAME] [--runs N] [--warmup N] [--seed N] [--threads N|off] [--parallel N] [--battle N] [--out DIR]\n  SandSim.Runner list\n  SandSim.Runner smoke [--model NAME] [--steps N]\n  SandSim.Runner example projectile|laser|blast|scenario\n\n--harness is accepted as an alias of --model. Models: stub plus models/*/model.json.");
     return 0;
 }
 
@@ -35,7 +38,7 @@ switch (args[0])
             Console.WriteLine($"{entry.Name}  [{entry.DisplayName}{(entry.ShortCommit != null ? " @ " + entry.ShortCommit : "")}]{(entry.Problem != null ? "  UNAVAILABLE: " + entry.Problem : "")}");
             if (entry.Problem != null) continue;
             using var m = catalog.Load(entry);
-            var scenes = SceneCatalog.Build(m.Harness, entry, neutral);
+            var scenes = SceneCatalog.Build(m.Harness, entry, neutral, RunnerHost.OfficialScenes());
             foreach (var group in new[] { SceneSource.Model, SceneSource.Workbench })
             {
                 Console.WriteLine(group == SceneSource.Model ? "  Model scenes:" : "  Workbench scenes:");
@@ -90,6 +93,40 @@ switch (args[0])
         if (Opt("--after") is string af) o.After = int.Parse(af);
         Console.Write(Probe.Run(catalog, neutral, o));
         return 0;
+    }
+
+    case "bench":
+    {
+        string? scenarioPath = Opt("--scenario") ?? (args.Length > 1 && !args[1].StartsWith("--") ? args[1] : null);
+        if (scenarioPath == null) { Console.Error.WriteLine("bench needs a scenario: bench <scenario.json> or bench --scenario FILE [--scene S]."); return 1; }
+        var scenario = Scenario.Load(scenarioPath);
+        if (Opt("--scene") is string sceneOverride) scenario.Scene = sceneOverride;
+        string want = Opt("--model", "--harness") ?? scenario.Harness ?? ModelCatalog.StubName;
+        var entry = catalog.Find(want);
+        if (entry == null) { Console.Error.WriteLine($"Unknown model '{want}'."); return 1; }
+        int I(string name, int def) => int.TryParse(Opt(name), out int v) ? v : def;
+        string? thr = Opt("--threads");
+        int? threads = thr == "off" ? null : int.TryParse(thr, out int tv) ? tv : 6;
+        string outDir = Opt("--out") ?? Path.Combine("bench-output", entry.Name, scenario.Name);
+        var loaded = new List<LoadedModel>();
+        try
+        {
+            var opts = new BenchOptions
+            {
+                Factory = () => { var m = catalog.Load(entry); loaded.Add(m); return m.Harness; },
+                LoadScene = (sim, scene) => RunnerHost.LoadScene(sim, entry, neutral, scene),
+                Scenario = scenario,
+                Runs = I("--runs", 30), Warmup = I("--warmup", 3), Seed = I("--seed", 1), Threads = threads,
+                Parallel = I("--parallel", 0), Battle = I("--battle", 0),
+                OutDir = outDir, ModelLabel = entry.DisplayName + (entry.ShortCommit != null ? " @ " + entry.ShortCommit : ""),
+                Log = Console.WriteLine,
+            };
+            var summary = BenchRunner.Run(opts);
+            Console.Write(BenchRunner.Format(summary));
+            Console.WriteLine($"  wrote {Path.Combine(outDir, "bench.csv")} and bench.json");
+            return summary.Failures > 0 ? 3 : 0;
+        }
+        finally { foreach (var m in loaded) { try { m.Unload(); } catch { } } }
     }
 
     case "example":

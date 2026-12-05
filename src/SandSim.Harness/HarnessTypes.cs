@@ -37,6 +37,8 @@ public enum OverlayKind
     Speed = 6,
     /// <summary>Not a field: material view dimmed, with chunk / dirty-rect / event-frame outlines from ReadDebugRects.</summary>
     ChunkDebug = 7,
+    /// <summary>v2: body id per cell (categorical). 0 = not part of a moving body. The projectile has its own ids.</summary>
+    BodyId = 8,
 }
 
 /// <summary>Kinds of outline returned by <see cref="ISimHarness.ReadDebugRects"/>.</summary>
@@ -166,6 +168,8 @@ public enum PaintKind : int
     AddHeat = 1,
     /// <summary>Make cells empty (vacuum), removing material and any gas there.</summary>
     SetVacuum = 2,
+    /// <summary>v2: write ComponentId onto non-empty cells in the brush (0 clears it). Mass and energy unchanged.</summary>
+    SetComponent = 3,
 }
 
 /// <summary>A brush stroke, applied to a disc of cells. Blittable.</summary>
@@ -180,9 +184,16 @@ public struct PaintOp
     public int MaterialId;
     /// <summary>Used by AddHeat (may be negative to cool).</summary>
     public double DeltaTemperatureK;
+    /// <summary>
+    /// v2. SetMaterial: 0 = leave each cell's component unchanged, &gt; 0 = write this component id.
+    /// SetComponent: written as is (0 clears). Other kinds ignore it.
+    /// </summary>
+    public int ComponentId;
 
-    public static PaintOp Material(int x, int y, int radius, int materialId) =>
-        new() { Kind = PaintKind.SetMaterial, CenterX = x, CenterY = y, RadiusCells = radius, MaterialId = materialId };
+    public static PaintOp Material(int x, int y, int radius, int materialId, int componentId = 0) =>
+        new() { Kind = PaintKind.SetMaterial, CenterX = x, CenterY = y, RadiusCells = radius, MaterialId = materialId, ComponentId = componentId };
+    public static PaintOp Component(int x, int y, int radius, int componentId) =>
+        new() { Kind = PaintKind.SetComponent, CenterX = x, CenterY = y, RadiusCells = radius, ComponentId = componentId };
     public static PaintOp Heat(int x, int y, int radius, double deltaK) =>
         new() { Kind = PaintKind.AddHeat, CenterX = x, CenterY = y, RadiusCells = radius, DeltaTemperatureK = deltaK };
     public static PaintOp Vacuum(int x, int y, int radius) =>
@@ -249,4 +260,111 @@ public enum EventFrameWhich
 {
     First = 0,
     Last = 1,
+}
+
+
+// ---------------------------------------------------------------------------
+// v2 additions: bodies, components and health, event statistics.
+// All additive. A sim that does not implement them returns "unsupported"
+// (empty / false) and never fabricates data.
+// ---------------------------------------------------------------------------
+
+/// <summary>What kind of moving body a <see cref="BodyState"/> describes.</summary>
+public enum BodyKind : int
+{
+    /// <summary>The incoming object launched by an event.</summary>
+    Projectile = 0,
+    /// <summary>Broken-off structure.</summary>
+    Fragment = 1,
+    /// <summary>An authored loose object (crate, panel) that was freed or never bonded.</summary>
+    Loose = 2,
+    /// <summary>Small pieces the sim tracks as one body.</summary>
+    Debris = 3,
+}
+
+/// <summary>One moving body, in world coordinates (metres, +y up). Blittable.</summary>
+[StructLayout(LayoutKind.Sequential, Pack = 8)]
+public struct BodyState
+{
+    /// <summary>Matches the BodyId overlay and <see cref="CellInfo.BodyId"/>.</summary>
+    public int Id;
+    public BodyKind Kind;
+    /// <summary>Event that created or owns it, 0 = the slow layer.</summary>
+    public int EventId;
+    /// <summary>Dominant component id of its cells, 0 = none.</summary>
+    public int ComponentId;
+    /// <summary>Dominant material id.</summary>
+    public int MaterialId;
+    /// <summary>Centre of mass, world metres.</summary>
+    public double XM, YM;
+    /// <summary>CCW from +x, radians.</summary>
+    public double AngleRad;
+    /// <summary>Centre-of-mass velocity, m/s.</summary>
+    public double VxMs, VyMs;
+    /// <summary>Spin, rad/s, CCW positive.</summary>
+    public double OmegaRadS;
+    public double MassKg;
+    /// <summary>About the centre of mass, per metre of depth (as the sim defines it).</summary>
+    public double MomentOfInertiaKgM2;
+    /// <summary>Grid cells that currently belong to it (view-grid equivalents). Must be &gt; 0 for a sim that draws its bodies.</summary>
+    public int CellCount;
+
+    public readonly double Speed => Math.Sqrt(VxMs * VxMs + VyMs * VyMs);
+}
+
+/// <summary>A component declared by the scene. The tag is opaque to the sim.</summary>
+public readonly record struct ComponentInfo(int Id, string Tag, int InitialCells, double InitialMassKg, int InitialBonds);
+
+/// <summary>
+/// Damage report for one tagged component (a block or region of cells, not a cell).
+/// Health 1 = untouched, 0 = gone. Not a functional verdict. The formula is the model's own.
+/// </summary>
+[StructLayout(LayoutKind.Sequential, Pack = 8)]
+public struct ComponentHealth
+{
+    public int ComponentId;
+    /// <summary>0..1.</summary>
+    public double Health;
+    public int CellsRemaining;
+    public double MassRemainingKg;
+    public int BondsIntact;
+    /// <summary>Peak over the sim so far (or since load), kelvin. NaN if unknown.</summary>
+    public double PeakTemperatureK;
+    /// <summary>Mass-weighted mean over remaining cells, kelvin. NaN if no cells remain.</summary>
+    public double MeanTemperatureK;
+    public double MaxTemperatureK;
+    /// <summary>Fraction of remaining cells with a face on vacuum.</summary>
+    public double VacuumExposedFraction;
+    /// <summary>NaN if the component holds no gas or liquid.</summary>
+    public double ContentsRetainedFraction;
+}
+
+/// <summary>Cost of one event, from the sim's own counters. Blittable.</summary>
+[StructLayout(LayoutKind.Sequential, Pack = 8)]
+public struct EventStats
+{
+    /// <summary>Launch to settled, wall milliseconds.</summary>
+    public double WallMs;
+    public int SubSteps;
+    public double MinDtS;
+    public int PeakLiveCells;
+    /// <summary>Biggest event-frame window, in view-grid cells.</summary>
+    public int LargestFrameCells;
+}
+
+/// <summary>Stable metric keys (ReadMetrics). A sim fills what it can; tests and the bench read them.</summary>
+public static class MetricKeys
+{
+    public const string MomentumX = "momentum_x_kgms";
+    public const string MomentumY = "momentum_y_kgms";
+    public const string AngularMomentum = "angular_momentum_kgm2s";
+    public const string InjectedMomentumX = "injected_momentum_x_kgms";
+    public const string InjectedMomentumY = "injected_momentum_y_kgms";
+    public const string BondsTotal = "bonds_total";
+    public const string BondsBroken = "bonds_broken";
+    public const string BodiesTotal = "bodies_total";
+    public const string LiveCells = "live_cells";
+    public const string PeakLiveCells = "peak_live_cells";
+    public const string ChemEnergyReleasedJ = "chem_energy_released_j";
+    public const string VaporMassKg = "vapor_store_mass_kg";
 }

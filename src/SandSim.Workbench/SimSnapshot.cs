@@ -41,6 +41,11 @@ public sealed class SimSnapshot
     public IReadOnlyList<EventStatus> Events { get; init; } = Array.Empty<EventStatus>();
     public AuditTotals Audit { get; init; }
     public IReadOnlyDictionary<string, double> Metrics { get; init; } = new Dictionary<string, double>();
+    /// <summary>Rigid bodies the sim reports (empty if it does not implement ReadBodies).</summary>
+    public IReadOnlyList<BodyState> Bodies { get; init; } = Array.Empty<BodyState>();
+    /// <summary>Components of the loaded scene and their health (empty for sims without components).</summary>
+    public IReadOnlyList<ComponentInfo> Components { get; init; } = Array.Empty<ComponentInfo>();
+    public IReadOnlyList<ComponentHealth> Health { get; init; } = Array.Empty<ComponentHealth>();
     public StepResult LastStep { get; init; }
     public double LastStepWallS { get; init; }
 

@@ -1,4 +1,5 @@
 using System;
+using System.Text.Json.Serialization;
 using System.Collections.Generic;
 using System.IO;
 
@@ -37,11 +38,47 @@ public sealed class Scenario
     /// <summary>Events, launched at their AtTimeS.</summary>
     public List<EventSpec> Events { get; set; } = new();
 
+    // ---- v2 (all optional; `run` ignores the bench fields) ----
+
+    /// <summary>What a reviewer should see, in words (qualitative expectation).</summary>
+    public string? Expect { get; set; }
+    /// <summary>Bench: how aim points are drawn for each hit.</summary>
+    public AimSpec? Aim { get; set; }
+    /// <summary>Bench: the speed aims to report against (not pass/fail).</summary>
+    public BenchTargets? Targets { get; set; }
+    /// <summary>Bench: number of sequential hits on one persistent scene (0 = independent hits, each on a freshly loaded scene).</summary>
+    public int Battle { get; set; }
+    /// <summary>Bench: give up on one hit after this much sim time, s (reported as a timeout).</summary>
+    public double MaxSimTimeS { get; set; } = 2.0;
+
     public static Scenario Load(string path) => SpecJson.Deserialize<Scenario>(File.ReadAllText(path));
 
     public void Save(string path) => File.WriteAllText(path, SpecJson.Serialize(this));
 
     public string ToJson() => SpecJson.Serialize(this);
+}
+
+/// <summary>Where bench hits are aimed. A rectangle in world metres; each hit draws a point from it.</summary>
+public sealed class AimSpec
+{
+    [JsonPropertyName("xM")] public double XM { get; set; }
+    [JsonPropertyName("yM")] public double YM { get; set; }
+    [JsonPropertyName("wM")] public double WM { get; set; }
+    [JsonPropertyName("hM")] public double HM { get; set; }
+    /// <summary>Laser: the beam passes through the drawn point, starting this far back along its direction, m.</summary>
+    public double StandoffM { get; set; } = 1.0;
+    /// <summary>Projectiles: draw the speed uniformly from [min, max] m/s each hit (null = the template's speed).</summary>
+    public double[]? SpeedRangeMs { get; set; }
+}
+
+/// <summary>Speed aims for the bench to report against. Missing a target is recorded, never a failure.</summary>
+public sealed class BenchTargets
+{
+    public double? MedianMs { get; set; }
+    public double? P95Ms { get; set; }
+    public double? CeilingMs { get; set; }
+    /// <summary>Battle: total wall time for all hits, ms.</summary>
+    public double? BattleTotalMs { get; set; }
 }
 
 /// <summary>
@@ -60,7 +97,7 @@ public sealed class ScenarioPlayer
         _sim = sim;
         Scenario = scenario;
         if (loadScene)
-            sim.LoadScene(scenario.Scene);
+            SceneFiles.Load(sim, scenario.Scene);
         _pending = new List<EventSpec>(scenario.Events);
         _pending.Sort((a, b) => a.AtTimeS.CompareTo(b.AtTimeS));
         LaunchDue();

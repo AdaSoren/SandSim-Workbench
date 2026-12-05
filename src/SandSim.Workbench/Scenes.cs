@@ -16,11 +16,14 @@ public enum SceneSource
 }
 
 /// <summary>One row of the scene dropdown.</summary>
-public sealed record SceneEntry(string Key, string Id, string Description, SceneSource Source, WorkbenchScene? Neutral)
+public sealed record SceneEntry(string Key, string Id, string Description, SceneSource Source, WorkbenchScene? Neutral, SceneSpec? Official = null)
 {
     public const string NeutralPrefix = "wb:";
+    public const string OfficialPrefix = "v2:";
     public bool IsNeutral => Neutral != null;
-    public string Label => IsNeutral ? $"{Id}  (any model)" : Source == SceneSource.Workbench ? $"{Id}  (this model only)" : Id;
+    /// <summary>An official metre-based v2 scene: loaded natively by sims that implement TryLoadSceneSpec, else painted.</summary>
+    public bool IsOfficial => Official != null;
+    public string Label => IsOfficial ? $"{Id}  (official v2)" : IsNeutral ? $"{Id}  (any model)" : Source == SceneSource.Workbench ? $"{Id}  (this model only)" : Id;
 }
 
 /// <summary>
@@ -57,7 +60,8 @@ public sealed class WorkbenchScene
         var list = new List<WorkbenchScene>();
         if (dir == null || !Directory.Exists(dir)) return list;
         foreach (string f in Directory.GetFiles(dir, "*.json").OrderBy(f => f, StringComparer.Ordinal))
-            list.Add(Load(f));
+            if (!SceneFiles.IsSceneFile(f)) // official metre-based scenes share the folder; they load through SceneFiles
+                list.Add(Load(f));
         return list;
     }
 
@@ -172,6 +176,9 @@ public sealed class SceneOp
 public sealed class SceneLoadReport
 {
     public string? CanvasScene { get; set; }
+    /// <summary>Set when an official scene was loaded by the sim itself (no painting).</summary>
+    public bool Native { get; set; }
+    public string? OfficialScene { get; set; }
     public int CellsPainted { get; set; }
     public List<string> Warnings { get; } = new();
     public List<string> Substitutions { get; } = new();
@@ -179,6 +186,7 @@ public sealed class SceneLoadReport
     public override string ToString()
     {
         var parts = new List<string>();
+        if (Native) parts.Add($"official scene '{OfficialScene}' loaded natively");
         if (CanvasScene != null) parts.Add($"painted {CellsPainted} cells on canvas '{CanvasScene}'");
         if (Substitutions.Count > 0) parts.Add("substituted: " + string.Join("; ", Substitutions));
         if (Warnings.Count > 0) parts.Add("warnings: " + string.Join("; ", Warnings));
@@ -189,7 +197,7 @@ public sealed class SceneLoadReport
 /// <summary>Builds the grouped scene list for a model and loads entries from it.</summary>
 public static class SceneCatalog
 {
-    public static List<SceneEntry> Build(ISimHarness sim, ModelEntry model, IReadOnlyList<WorkbenchScene> neutral)
+    public static List<SceneEntry> Build(ISimHarness sim, ModelEntry model, IReadOnlyList<WorkbenchScene> neutral, IReadOnlyList<SceneSpec>? official = null)
     {
         var wbIds = new HashSet<string>(model.WorkbenchSceneIds, StringComparer.Ordinal);
         var list = new List<SceneEntry>();
@@ -202,16 +210,38 @@ public static class SceneCatalog
         if (model.CanvasScene != null && sim.Scenes.Any(s => s.Id == model.CanvasScene))
             foreach (var n in neutral)
                 list.Add(new SceneEntry(SceneEntry.NeutralPrefix + n.Id, n.Id, n.Description, SceneSource.Workbench, n));
+        if (official != null && (sim.SupportsSceneSpec || model.CanvasScene != null && sim.Scenes.Any(s => s.Id == model.CanvasScene)))
+            foreach (var o in official)
+                list.Add(new SceneEntry(SceneEntry.OfficialPrefix + o.Id, o.Id, o.Description, SceneSource.Workbench, null, o));
         return list;
     }
 
     /// <summary>Find an entry by key, or by bare id (scenario files name scenes by id).</summary>
     public static SceneEntry? Find(IReadOnlyList<SceneEntry> scenes, string keyOrId) =>
-        scenes.FirstOrDefault(s => s.Key == keyOrId) ?? scenes.FirstOrDefault(s => s.Id == keyOrId);
+        scenes.FirstOrDefault(s => s.Key == keyOrId)
+        ?? scenes.FirstOrDefault(s => s.Key == SceneEntry.OfficialPrefix + keyOrId)
+        ?? scenes.FirstOrDefault(s => s.Id == keyOrId);
+
+    /// <summary>
+    /// For scenario files, which name scenes by bare id: an official v2 scene wins over a model scene with the same id
+    /// (the UI selects by key, so it still reaches the model's own scene).
+    /// </summary>
+    public static SceneEntry? FindForScenario(IReadOnlyList<SceneEntry> scenes, string id) =>
+        scenes.FirstOrDefault(s => s.Key == SceneEntry.OfficialPrefix + id) ?? Find(scenes, id);
 
     /// <summary>Load a scene entry. Runs model code: call on the sim thread.</summary>
     public static SceneLoadReport? Load(ISimHarness sim, ModelEntry model, SceneEntry entry)
     {
+        if (entry.Official != null)
+        {
+            if (sim.SupportsSceneSpec)
+            {
+                if (!sim.TryLoadSceneSpec(entry.Official, out string? err))
+                    throw new InvalidOperationException($"{model.DisplayName} could not load official scene '{entry.Id}': {err}");
+                return new SceneLoadReport { Native = true, OfficialScene = entry.Id };
+            }
+            return SpecPainter.Apply(sim, entry.Official, model.CanvasScene ?? throw new InvalidOperationException($"{model.Name} has no canvasScene and no TryLoadSceneSpec"));
+        }
         if (entry.Neutral == null)
         {
             sim.LoadScene(entry.Id);
