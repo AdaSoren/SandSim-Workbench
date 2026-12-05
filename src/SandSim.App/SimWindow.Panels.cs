@@ -6,6 +6,7 @@ namespace SandSim.App;
 
 // Inside the namespace on purpose: these names win over same-named types a sim adds to SandSim.Core.
 using SandSim.Core.Harness;
+using SandSim.Workbench;
 
 public sealed partial class SimWindow
 {
@@ -151,10 +152,14 @@ public sealed partial class SimWindow
             {
                 if (_selectedCell is { } c)
                 {
-                    var g = _sim.Grid;
+                    var g = ViewedTimelineFrame?.Grid ?? _sim.Grid;
                     if (c.X < g.Width && c.Y < g.Height)
                     {
-                        if (!_sim.TryInspect(c.X, c.Y, out var ci))
+                        CellInfo ci;
+                        var hist = ViewedTimelineFrame;
+                        if (hist != null)
+                            ci = hist.Inspect(c.X, c.Y);
+                        else if (!_sim.TryInspect(c.X, c.Y, out ci))
                         {
                             ImGui.TextDisabled("Waiting for the sim thread to read this cell...");
                             ImGui.EndTabItem();
@@ -162,6 +167,8 @@ public sealed partial class SimWindow
                             ImGui.End();
                             return;
                         }
+                        if (hist != null)
+                            ImGui.TextDisabled("Recorded frame: values come from the overlays that were saved (speed is the speed overlay, not a vector).");
                         var (wx, wy) = g.CellCentreToWorld(c.X, c.Y);
                         ImGui.Text($"Cell ({ci.X}, {ci.Y})  world ({wx:G5}, {wy:G5}) m");
                         ImGui.Text($"Material:   {MaterialName(ci.MaterialId)}");
@@ -321,5 +328,118 @@ public sealed partial class SimWindow
         dl.AddText(p + new Vector2(3, 1), Col(160, 160, 170), $"{mx:G3}");
         dl.AddText(p + new Vector2(3, h - 14), Col(160, 160, 170), $"{mn:G3}");
         ImGui.Dummy(new Vector2(w, h));
+    }
+
+
+    private void DrawTimelinePanel()
+    {
+        ImGui.SetNextWindowPos(new Vector2(380, 10), ImGuiCond.FirstUseEver);
+        ImGui.SetNextWindowSize(new Vector2(520, 240), ImGuiCond.FirstUseEver);
+        if (!ImGui.Begin("Event timeline"))
+        {
+            ImGui.End();
+            return;
+        }
+
+        var frames = TimelineFrames;
+        var tl = _session.Timeline;
+        long bytes = tl.BytesUsed;
+        string mem = bytes >= 1 << 20 ? $"{bytes / (1024.0 * 1024.0):F1} MB" : $"{bytes / 1024.0:F0} KB";
+        string cap = EventTimeline.DefaultMemoryBudgetBytes >= 1 << 20
+            ? $"{tl.MemoryBudgetBytes / (1024.0 * 1024.0):F0} MB"
+            : $"{tl.MemoryBudgetBytes / 1024.0:F0} KB";
+        if (tl.Recording)
+            ImGui.TextColored(new Vector4(1f, 0.75f, 0.2f, 1f), $"Recording…  {frames.Length} frames, {mem} / {cap}");
+        else
+            ImGui.Text($"{frames.Length} frames, {mem} / {cap}  (budget {_timelineBudget} frames)");
+        if (tl.Decimations > 0)
+            ImGui.TextDisabled($"Decimated {tl.Decimations} time(s) to stay within the cap.");
+
+        ImGui.InputDouble("Event frame step (s)", ref _eventFrameStep, 0, 0, "%.4g");
+        if (_eventFrameStep <= 0) _eventFrameStep = EventTimeline.DefaultEventFrameStepS;
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("While an event is active, Play and Play to end of event step by at most this much sim time (default 1 ms) so the timeline can record in-between frames.");
+        ImGui.SliderInt("Frame budget", ref _timelineBudget, 20, 4000, "%d frames");
+        if (_timelineBudget < 4) _timelineBudget = 4;
+        tl.FrameBudget = _timelineBudget;
+
+        if (frames.Length == 0)
+        {
+            ImGui.TextWrapped("No frames yet. Launch an event and press Play or Play to end of event. The first and last frames stored by the sim are added at each end.");
+            ImGui.TextDisabled("Re-record at a finer step is not offered: ISimHarness has no replay or re-sim method. Both models keep first/last frames internally, but those types are not on the shared contract.");
+            ImGui.End();
+            return;
+        }
+
+        int last = frames.Length - 1;
+        int idx = Math.Clamp(_timelineIndex, 0, last);
+        if (ImGui.SliderInt("Scrub", ref idx, 0, last, $"frame %d / {last}"))
+        {
+            _timelineIndex = idx;
+            _viewingTimeline = true;
+            _timelinePlaying = false;
+            _viewEventId = 0;
+        }
+        else if (_viewingTimeline)
+            _timelineIndex = idx;
+
+        var f = frames[Math.Clamp(_timelineIndex, 0, last)];
+        ImGui.Text($"t = {f.SimTime:G6} s   {f.KindLabel}   {f.Snapshot.Overlays.Count} overlays");
+
+        if (ImGui.Button(_viewingTimeline && _timelinePlaying ? "Pause" : "Play"))
+        {
+            _viewingTimeline = true;
+            _viewEventId = 0;
+            _timelinePlaying = !(_viewingTimeline && _timelinePlaying);
+            if (_timelinePlaying && _timelineIndex >= last) _timelineIndex = 0;
+            _timelinePlayAcc = 0;
+        }
+        ImGui.SameLine();
+        if (ImGui.Button("< Step"))
+        {
+            _viewingTimeline = true;
+            _timelinePlaying = false;
+            _viewEventId = 0;
+            _timelineIndex = Math.Max(0, Math.Clamp(_timelineIndex, 0, last) - 1);
+        }
+        ImGui.SameLine();
+        if (ImGui.Button("Step >"))
+        {
+            _viewingTimeline = true;
+            _timelinePlaying = false;
+            _viewEventId = 0;
+            _timelineIndex = Math.Min(last, Math.Clamp(_timelineIndex, 0, last) + 1);
+        }
+        ImGui.SameLine();
+        if (ImGui.Button("Live"))
+            GoLive();
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Return to the live sim. Scrubbing never steps, loads or pauses the sim.");
+        ImGui.SameLine();
+        if (ImGui.Button("Clear"))
+        {
+            _session.Timeline.Clear();
+            GoLive();
+        }
+
+        ImGui.SliderFloat("Playback (frames/s)", ref _timelineFps, 1f, 60f, "%.0f");
+
+        if (ImGui.BeginTable("tl-events", 4, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingStretchProp))
+        {
+            ImGui.TableSetupColumn("id", ImGuiTableColumnFlags.WidthFixed, 36);
+            ImGui.TableSetupColumn("kind / name");
+            ImGui.TableSetupColumn("state");
+            ImGui.TableSetupColumn("t0 .. tEnd");
+            ImGui.TableHeadersRow();
+            foreach (var e in f.Events)
+            {
+                ImGui.TableNextRow();
+                ImGui.TableNextColumn(); ImGui.Text(e.Id.ToString());
+                ImGui.TableNextColumn(); ImGui.Text($"{e.Kind} {e.Name}");
+                ImGui.TableNextColumn(); ImGui.Text(e.State.ToString());
+                ImGui.TableNextColumn(); ImGui.Text($"{e.T0:G4} .. {(double.IsNaN(e.TEnd) ? "" : e.TEnd.ToString("G4"))}");
+            }
+            ImGui.EndTable();
+        }
+        ImGui.End();
     }
 }

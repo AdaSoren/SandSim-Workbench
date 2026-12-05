@@ -103,3 +103,13 @@ right-drag pans too, except in the Aim tool, where right-click sets the launch d
 scene or model is loaded. In the Event Launcher, target X/Y are sliders over the scene extent
 in metres, and start distance is a slider from 0 to the largest distance that keeps the start
 point inside the scene along the incoming direction (Ctrl+click types an exact value).
+
+The **Event timeline** panel records a compact frame (every supported overlay, sim time, event
+states) after each outer step while an event is active. Play and Play to end of event use a
+smaller **Event frame step** (default 1 ms) during events so you get tens to hundreds of frames.
+The sim's own first and last event frames are inserted at each end. A frame budget (default 400)
+plus a 256 MB cap decimates interior frames if needed; the panel shows memory used. Scrub, play,
+pause and step through the recording, switch overlays, and inspect cells from the saved data.
+**Live** returns to the live sim; watching history never steps or reloads it. There is no
+"Re-record event at finer step": `ISimHarness` has no replay or re-sim method (see the workbench
+report).

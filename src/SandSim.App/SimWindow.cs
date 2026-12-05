@@ -65,6 +65,15 @@ public sealed partial class SimWindow : SDL3Window
     private (int X, int Y)? _hoverCell;
     private (int X, int Y)? _lastBrushCell;
 
+    // Event timeline (recorded frames). Viewing history never touches the live sim.
+    private bool _viewingTimeline;
+    private bool _timelinePlaying;
+    private int _timelineIndex;
+    private float _timelineFps = 10f;
+    private float _timelinePlayAcc;
+    private double _eventFrameStep = EventTimeline.DefaultEventFrameStepS;
+    private int _timelineBudget = EventTimeline.DefaultFrameBudget;
+
     // View transform (1 = letterboxed fit). Zoom is around the cursor; pan is window pixels.
     private const float MinZoom = 0.25f, MaxZoom = 32f;
     private float _viewZoom = 1f, _viewPanX, _viewPanY;
@@ -114,9 +123,12 @@ public sealed partial class SimWindow : SDL3Window
         _session.SimSpeed = _simSpeed;
         _session.StepDt = _stepDt;
         _session.PlayToEndMaxSimS = _playToEndMax;
+        _session.EventFrameStep = _eventFrameStep;
+        _session.Timeline.FrameBudget = _timelineBudget;
         _session.Overlay = _overlay == OverlayKind.ChunkDebug ? OverlayKind.ChunkDebug : _overlay;
         _session.ViewFrame = _viewEventId > 0 ? (_viewEventId, _viewWhich) : null;
-        if (_session.SelectedCell != _selectedCell) _session.SelectedCell = _selectedCell;
+        if (!_viewingTimeline && _session.SelectedCell != _selectedCell) _session.SelectedCell = _selectedCell;
+        AdvanceTimelinePlayback();
     }
 
     public override void Render()
@@ -130,6 +142,7 @@ public sealed partial class SimWindow : SDL3Window
         DrawInspectPanel();
         DrawLauncherPanel();
         DrawEventsPanel();
+        DrawTimelinePanel();
         DrawAuditPanel();
     }
 
@@ -204,6 +217,46 @@ public sealed partial class SimWindow : SDL3Window
             _overlay = OverlayKind.Material;
         ResetView();
         ResetLauncherForScene();
+        GoLive();
+    }
+
+    private void GoLive()
+    {
+        _viewingTimeline = false;
+        _timelinePlaying = false;
+    }
+
+    private TimelineFrame[] TimelineFrames => _session.Timeline.Published;
+
+    private TimelineFrame? ViewedTimelineFrame
+    {
+        get
+        {
+            if (!_viewingTimeline) return null;
+            var frames = TimelineFrames;
+            if (frames.Length == 0) return null;
+            int i = Math.Clamp(_timelineIndex, 0, frames.Length - 1);
+            return frames[i];
+        }
+    }
+
+    private void AdvanceTimelinePlayback()
+    {
+        if (!_timelinePlaying || !_viewingTimeline) return;
+        var frames = TimelineFrames;
+        if (frames.Length < 2) { _timelinePlaying = false; return; }
+        _timelinePlayAcc += Math.Clamp(ImGui.GetIO().DeltaTime, 0, 0.1f) * Math.Max(0.1f, _timelineFps);
+        int advance = (int)_timelinePlayAcc;
+        if (advance > 0)
+        {
+            _timelinePlayAcc -= advance;
+            _timelineIndex += advance;
+        }
+        if (_timelineIndex >= frames.Length)
+        {
+            _timelineIndex = frames.Length - 1;
+            _timelinePlaying = false;
+        }
     }
 
     private void ResetView()
@@ -233,7 +286,8 @@ public sealed partial class SimWindow : SDL3Window
         if (_field.Length != g.CellCount || _framebuffer.Width != g.Width || _framebuffer.Height != g.Height)
             return; // a new grid arrived this frame; AfterSceneLoaded resizes on the next Update
         bool ok;
-        var frame = ViewedFrame;
+        var hist = ViewedTimelineFrame;
+        var frame = hist?.Snapshot ?? ViewedFrame;
         if (frame != null)
         {
             var src = _overlay == OverlayKind.ChunkDebug ? OverlayKind.Material : _overlay;
@@ -333,7 +387,7 @@ public sealed partial class SimWindow : SDL3Window
                     _selectedCell = _hoverCell;
                 break;
             case Tool.Brush:
-                if (_hoverCell is { } c && ViewedFrame == null && (ImGui.IsMouseDown(ImGuiMouseButton.Left) || ImGui.IsMouseClicked(ImGuiMouseButton.Left)))
+                if (_hoverCell is { } c && ViewedFrame == null && ViewedTimelineFrame == null && (ImGui.IsMouseDown(ImGuiMouseButton.Left) || ImGui.IsMouseClicked(ImGuiMouseButton.Left)))
                 {
                     // One queued paint per cell crossed, so a drag doesn't pile up hundreds of requests behind a busy sim.
                     if (_lastBrushCell != c || ImGui.IsMouseClicked(ImGuiMouseButton.Left)) ApplyBrush(c.X, c.Y);
@@ -342,6 +396,7 @@ public sealed partial class SimWindow : SDL3Window
                 else _lastBrushCell = null;
                 break;
             case Tool.Aim:
+                if (ViewedTimelineFrame != null) break;
                 if (ImGui.IsMouseClicked(ImGuiMouseButton.Left))
                     AimPrimary(ScreenToWorld(mouse));
                 else if (ImGui.IsMouseClicked(ImGuiMouseButton.Right))
@@ -367,8 +422,20 @@ public sealed partial class SimWindow : SDL3Window
 
     private string FormatOverlayValue(int x, int y)
     {
-        var g = _sim.Grid;
+        var hist = ViewedTimelineFrame;
+        var g = hist?.Grid ?? _sim.Grid;
         int i = y * g.Width + x;
+        if (hist != null)
+        {
+            if (!hist.TryOverlay(_overlay, out var data) || i < 0 || i >= data.Length) return "";
+            float hv = data[i];
+            return _overlay switch
+            {
+                OverlayKind.Material or OverlayKind.ChunkDebug => $"material {MaterialName((int)hv)}",
+                OverlayKind.ComponentId => $"component {(int)hv}",
+                _ => float.IsNaN(hv) ? $"{_overlay}: n/a" : $"{_overlay}: {hv:G5} {_sim.DescribeOverlay(_overlay).Units}",
+            };
+        }
         if (i < 0 || i >= _field.Length) return "";
         float v = _field[i];
         return _overlay switch
@@ -394,7 +461,8 @@ public sealed partial class SimWindow : SDL3Window
         dl.AddRect(new Vector2(d.X, d.Y), new Vector2(d.X + d.Z, d.Y + d.W), Col(90, 90, 110));
 
         _rects.Clear();
-        var frame = ViewedFrame;
+        var histOverlay = ViewedTimelineFrame;
+        var frame = histOverlay?.Snapshot ?? ViewedFrame;
         if (frame != null) _rects.AddRange(frame.Rects);
         else _rects.AddRange(_sim.Rects);
         bool debugView = _overlay == OverlayKind.ChunkDebug;
@@ -429,10 +497,12 @@ public sealed partial class SimWindow : SDL3Window
         if (_showPreview)
             DrawLaunchPreview(dl);
 
-        string label = frame != null
+        string label = histOverlay != null
+            ? $"TIMELINE  {histOverlay.KindLabel}  t = {histOverlay.SimTime:G6} s  ({Math.Clamp(_timelineIndex, 0, Math.Max(0, TimelineFrames.Length - 1)) + 1}/{TimelineFrames.Length})"
+            : frame != null
             ? $"VIEWING event {_viewEventId} {_viewWhich.ToString().ToUpperInvariant()} frame at t = {frame.SimTime:G6} s"
             : $"LIVE  t = {_sim.SimTime:G6} s";
-        dl.AddText(new Vector2(d.X + 6, d.Y + 4), frame != null ? Col(255, 120, 220) : Col(220, 220, 220), label);
+        dl.AddText(new Vector2(d.X + 6, d.Y + 4), histOverlay != null || frame != null ? Col(255, 120, 220) : Col(220, 220, 220), label);
     }
 
     private static uint Col(int r, int g, int b, int a = 255) =>

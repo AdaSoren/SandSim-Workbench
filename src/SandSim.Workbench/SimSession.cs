@@ -49,6 +49,8 @@ public sealed class SimSession : IDisposable
     private volatile bool _playToEnd;
     private double _playToEndMaxSimS = DefaultPlayToEndMaxSimS;
     private double _simSpeed = 0.1, _stepDt = 0.01;
+    private double _eventFrameStep = EventTimeline.DefaultEventFrameStepS;
+    private readonly EventTimeline _timeline = new();
     private volatile int _overlay;
     private (int X, int Y)? _selected;
     private (int Id, EventFrameWhich Which)? _viewFrame;
@@ -126,6 +128,16 @@ public sealed class SimSession : IDisposable
         get => Volatile.Read(ref _playToEndMaxSimS);
         set => Volatile.Write(ref _playToEndMaxSimS, Math.Max(1e-9, value));
     }
+
+    /// <summary>Outer step used while an event is active (Play, Play to end, or Step). Default 1 ms.</summary>
+    public double EventFrameStep
+    {
+        get => Volatile.Read(ref _eventFrameStep);
+        set => Volatile.Write(ref _eventFrameStep, Math.Max(1e-9, value));
+    }
+
+    /// <summary>Event recording. Written on the sim thread; read <see cref="EventTimeline.Published"/> from the UI.</summary>
+    public EventTimeline Timeline => _timeline;
 
     public double SimSpeed { get => Volatile.Read(ref _simSpeed); set => Volatile.Write(ref _simSpeed, Math.Max(1e-12, value)); }
     public double StepDt { get => Volatile.Read(ref _stepDt); set => Volatile.Write(ref _stepDt, Math.Max(1e-9, value)); }
@@ -232,6 +244,12 @@ public sealed class SimSession : IDisposable
             spec.AtTimeS = sim.SimTime;
             bool ok = sim.TryLaunchEvent(spec, out int id, out string? err);
             RecordAudit();
+            if (ok)
+            {
+                _timeline.Recording = true;
+                _timeline.CaptureStep(sim);
+                _timeline.CaptureHarnessEnds(sim);
+            }
             _status = ok ? $"Launched {spec.Kind} as event {id} at t={sim.SimTime:G6} s." : "Sim refused: " + (string.IsNullOrWhiteSpace(err) ? "(no reason given)" : err);
             return (ok, id, err);
         });
@@ -258,7 +276,9 @@ public sealed class SimSession : IDisposable
         if (!HasActiveEvent(sim.Events))
         {
             _status = "Play to end of event: no event is active.";
-            return new PlayToEndResult("none", 0, 0, false);
+            var none = new PlayToEndResult("none", 0, 0, false);
+            Publish();
+            return none;
         }
 
         _playing = false;
@@ -282,7 +302,7 @@ public sealed class SimSession : IDisposable
                     outcome = "cap";
                     break;
                 }
-                double dt = Math.Min(StepDt, maxSimS - elapsed);
+                double dt = Math.Min(EventAwareDt(StepDt, sim), maxSimS - elapsed);
                 if (dt <= 1e-15)
                 {
                     outcome = "cap";
@@ -356,7 +376,7 @@ public sealed class SimSession : IDisposable
             double now = _clock.Elapsed.TotalSeconds;
             if (_playing && _model != null)
             {
-                double speed = SimSpeed, dt = StepDt;
+                double speed = SimSpeed, dt = EventAwareDt(StepDt, _model.Harness);
                 owed = Math.Min(owed + speed * (now - lastWall), dt * 4);
                 lastWall = now;
                 double minChunk = Math.Min(dt, speed * 0.016);
@@ -404,13 +424,32 @@ public sealed class SimSession : IDisposable
 
     private ISimHarness RequireSim() => _model?.Harness ?? throw new InvalidOperationException("No model loaded.");
 
+    /// <summary>While an event is in flight, take no more than <see cref="EventFrameStep"/> so the timeline can record it.</summary>
+    private double EventAwareDt(double dt, ISimHarness sim) =>
+        HasActiveEvent(sim.Events) ? Math.Min(dt, EventFrameStep) : dt;
+
     private bool DoStep(double dt)
     {
         var sim = RequireSim();
+        bool before = HasActiveEvent(sim.Events);
+        if (before) dt = Math.Min(dt, EventFrameStep);
         long t0 = Stopwatch.GetTimestamp();
         _lastStep = _scenario != null && !_scenario.Finished ? _scenario.StepOnce(sim.SimTime + dt) : sim.Step(dt);
         _lastStepWall = Stopwatch.GetElapsedTime(t0).TotalSeconds;
         RecordAudit();
+        bool after = HasActiveEvent(sim.Events);
+        if (before || after)
+        {
+            _timeline.Recording = after;
+            _timeline.CaptureStep(sim);
+            _timeline.CaptureHarnessEnds(sim);
+        }
+        else if (_timeline.Recording)
+        {
+            _timeline.CaptureStep(sim);
+            _timeline.CaptureHarnessEnds(sim);
+            _timeline.Recording = false;
+        }
         if (_lastStep.Status != StepStatus.Ok)
         {
             _status = $"Step failed at t={sim.SimTime:G6} s ({_lastStep.Status}).";
@@ -487,6 +526,7 @@ public sealed class SimSession : IDisposable
         _frameCache = null;
         _frameCacheKey = null;
         lock (_auditLock) _auditLog.Clear();
+        _timeline.Clear();
         RecordAudit();
         if (sim.SuggestedDt > 0) StepDt = sim.SuggestedDt;
         _status = report != null ? $"Scene loaded: {report}." : $"Scene '{_sceneKey}' loaded.";
