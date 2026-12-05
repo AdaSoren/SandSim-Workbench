@@ -67,6 +67,31 @@ switch (args[0])
         return failures == 0 ? 0 : 4;
     }
 
+    case "probe":
+    {
+        var o = new Probe.Options();
+        o.Model = Opt("--model", "--harness") ?? o.Model;
+        o.Scene = Opt("--scene") ?? o.Scene;
+        o.Shape = Opt("--shape") ?? o.Shape;
+        double D(string s) => double.Parse(s, System.Globalization.CultureInfo.InvariantCulture);
+        if (Opt("--size") is string sz) o.Size = D(sz);
+        if (Opt("--width") is string wd) o.Width = D(wd);
+        if (Opt("--speed") is string sp) o.Speed = D(sp);
+        if (Opt("--dist") is string di) o.DistFraction = D(di);
+        if (Opt("--steps") is string st) o.Steps = int.Parse(st);
+        if (Opt("--repeat") is string rp) o.Repeat = int.Parse(rp);
+        if (Opt("--frame-step") is string fs) o.FrameStep = D(fs);
+        o.Png = Opt("--png");
+        if (Opt("--dir") is string dr) o.DirDeg = D(dr);
+        if (Opt("--tx") is string txs) o.TargetX = D(txs);
+        if (Opt("--ty") is string tys) o.TargetY = D(tys);
+        o.PlayToEnd = Array.IndexOf(args, "--play-to-end") > 0;
+        o.ThenPlay = Array.IndexOf(args, "--then-play") > 0;
+        if (Opt("--after") is string af) o.After = int.Parse(af);
+        Console.Write(Probe.Run(catalog, neutral, o));
+        return 0;
+    }
+
     case "example":
         string kind = args.Length > 1 ? args[1] : "scenario";
         Console.WriteLine(kind switch

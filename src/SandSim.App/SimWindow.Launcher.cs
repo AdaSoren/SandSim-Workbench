@@ -296,6 +296,12 @@ public sealed partial class SimWindow
             ImGui.TextDisabled($"This projectile is about {across:0.#} cells across.");
         }
         DrawProjectileMass(p, g);
+        if (StructureWarnings.Unbonded(_sim.Metrics, _sim.MaterialField) is string unbonded)
+        {
+            ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1f, 0.7f, 0.2f, 1f));
+            ImGui.TextWrapped(unbonded);
+            ImGui.PopStyleColor();
+        }
         var warn = EventGeometry.Place(CurrentSpecAsProjectile(), g).Problem;
         if (warn != null)
         {
@@ -480,6 +486,28 @@ public sealed partial class SimWindow
                 dl.AddCircle(c, Math.Max(2, e.X - c.X), Col(255, 170, 40, 230), 48, 2f);
                 dl.AddCircleFilled(c, 3, Col(255, 170, 40));
                 break;
+            }
+        }
+    }
+
+    /// <summary>Workbench-predicted projectile outlines (the harness doesn't report them).</summary>
+    private void DrawProjectileTracks(ImDrawListPtr dl, double simTime)
+    {
+        uint fly = Col(255, 170, 40, 240), after = Col(255, 170, 40, 110);
+        foreach (var t in _session.Tracks)
+        {
+            if (simTime < t.LaunchTimeS - 1e-12) continue;
+            var (x, y, inFlight) = t.PoseAt(simTime);
+            var outline = t.OutlineAt(simTime);
+            if (inFlight)
+            {
+                DrawOutline(dl, outline, fly, 2f);
+                dl.AddText(WorldToScreen(x, y) + new Vector2(6, -18), fly, $"#{t.EventId} predicted");
+            }
+            else if (t.HitsSomething)
+            {
+                DrawOutline(dl, outline, after, 1f);
+                dl.AddText(WorldToScreen(x, y) + new Vector2(6, -18), after, $"#{t.EventId} contact (predicted)");
             }
         }
     }

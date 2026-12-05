@@ -62,6 +62,8 @@ public sealed class SimSession : IDisposable
     private volatile string _busyLabel = "";
 
     private SimSnapshot _snapshot = SimSnapshot.Empty;
+    private readonly List<ProjectileTrack> _tracks = new();
+    private double _approachCellsPerFrame = 2;
 
     public SimSession(ModelCatalog catalog, IReadOnlyList<WorkbenchScene>? neutralScenes = null)
     {
@@ -134,6 +136,17 @@ public sealed class SimSession : IDisposable
     {
         get => Volatile.Read(ref _eventFrameStep);
         set => Volatile.Write(ref _eventFrameStep, Math.Max(1e-9, value));
+    }
+
+    /// <summary>
+    /// While a launched projectile is predicted to be in flight (and just after contact), the outer
+    /// step is also capped so it moves at most this many cells per frame. 0 turns the cap off.
+    /// Default 2.
+    /// </summary>
+    public double ApproachCellsPerFrame
+    {
+        get => Volatile.Read(ref _approachCellsPerFrame);
+        set => Volatile.Write(ref _approachCellsPerFrame, Math.Max(0, value));
     }
 
     /// <summary>Event recording. Written on the sim thread; read <see cref="EventTimeline.Published"/> from the UI.</summary>
@@ -237,13 +250,31 @@ public sealed class SimSession : IDisposable
             return n;
         });
 
-    public Task<(bool Ok, int Id, string? Error)> Launch(EventSpec spec) =>
-        Invoke($"Launching {spec.Kind} '{spec.Name}'", _ =>
+    public Task<(bool Ok, int Id, string? Error)> Launch(EventSpec spec)
+    {
+        // Copy on the caller's thread: the UI keeps editing its own object, and the sim thread
+        // (which may get to this request later) never reads or writes the caller's instance.
+        spec = SpecJson.Deserialize<EventSpec>(SpecJson.Serialize<EventSpec>(spec));
+        return Invoke($"Launching {spec.Kind} '{spec.Name}'", _ =>
         {
             var sim = RequireSim();
             spec.AtTimeS = sim.SimTime;
+            var g = sim.Grid;
+            float[]? matBefore = null;
+            if (spec is ProjectileSpec && g.CellCount > 0)
+            {
+                matBefore = new float[g.CellCount];
+                if (!sim.ReadOverlay(OverlayKind.Material, matBefore)) matBefore = null;
+            }
             bool ok = sim.TryLaunchEvent(spec, out int id, out string? err);
             RecordAudit();
+            if (ok && spec is ProjectileSpec ps)
+            {
+                var before = matBefore;
+                lock (_tracks)
+                    _tracks.Add(ProjectileTrack.Create(id, ps, sim.SimTime, g,
+                        (x, y) => before != null && x >= 0 && y >= 0 && x < g.Width && y < g.Height && before[y * g.Width + x] != 0));
+            }
             if (ok)
             {
                 _timeline.Recording = true;
@@ -253,6 +284,10 @@ public sealed class SimSession : IDisposable
             _status = ok ? $"Launched {spec.Kind} as event {id} at t={sim.SimTime:G6} s." : "Sim refused: " + (string.IsNullOrWhiteSpace(err) ? "(no reason given)" : err);
             return (ok, id, err);
         });
+    }
+
+    /// <summary>Projectiles launched since the scene was loaded (workbench prediction, not sim data).</summary>
+    public ProjectileTrack[] Tracks { get { lock (_tracks) return _tracks.ToArray(); } }
 
     /// <summary>
     /// Step as fast as the sim can go until no launched event is still
@@ -379,10 +414,13 @@ public sealed class SimSession : IDisposable
                 double speed = SimSpeed, dt = EventAwareDt(StepDt, _model.Harness);
                 owed = Math.Min(owed + speed * (now - lastWall), dt * 4);
                 lastWall = now;
-                double minChunk = Math.Min(dt, speed * 0.016);
-                if (owed >= minChunk && owed > 1e-15)
+                // During an event take whole steps of dt so the step sequence (and so the result)
+                // doesn't depend on UI frame timing. Otherwise small partial steps keep slow speeds smooth.
+                bool fixedSteps = HasActiveEvent(_model.Harness.Events);
+                double minChunk = fixedSteps ? dt : Math.Min(dt, speed * 0.016);
+                if (owed >= minChunk - 1e-15 && owed > 1e-15)
                 {
-                    double step = Math.Min(dt, owed);
+                    double step = fixedSteps ? dt : Math.Min(dt, owed);
                     owed -= step;
                     bool ok = false;
                     RunBusy($"Playing: step {step:G4} s", () => ok = DoStep(step));
@@ -425,14 +463,24 @@ public sealed class SimSession : IDisposable
     private ISimHarness RequireSim() => _model?.Harness ?? throw new InvalidOperationException("No model loaded.");
 
     /// <summary>While an event is in flight, take no more than <see cref="EventFrameStep"/> so the timeline can record it.</summary>
-    private double EventAwareDt(double dt, ISimHarness sim) =>
-        HasActiveEvent(sim.Events) ? Math.Min(dt, EventFrameStep) : dt;
+    private double EventAwareDt(double dt, ISimHarness sim)
+    {
+        if (!HasActiveEvent(sim.Events)) return dt;
+        dt = Math.Min(dt, EventFrameStep);
+        if (ApproachCellsPerFrame > 0 && ApproachCap(sim.SimTime) is double cap) dt = Math.Min(dt, cap);
+        return dt;
+    }
+
+    private double? ApproachCap(double simTime)
+    {
+        lock (_tracks) return ProjectileTrack.StepCap(_tracks, simTime, ApproachCellsPerFrame);
+    }
 
     private bool DoStep(double dt)
     {
         var sim = RequireSim();
         bool before = HasActiveEvent(sim.Events);
-        if (before) dt = Math.Min(dt, EventFrameStep);
+        if (before) dt = EventAwareDt(dt, sim);
         long t0 = Stopwatch.GetTimestamp();
         _lastStep = _scenario != null && !_scenario.Finished ? _scenario.StepOnce(sim.SimTime + dt) : sim.Step(dt);
         _lastStepWall = Stopwatch.GetElapsedTime(t0).TotalSeconds;
@@ -527,6 +575,7 @@ public sealed class SimSession : IDisposable
         _frameCacheKey = null;
         lock (_auditLock) _auditLog.Clear();
         _timeline.Clear();
+        lock (_tracks) _tracks.Clear();
         RecordAudit();
         if (sim.SuggestedDt > 0) StepDt = sim.SuggestedDt;
         _status = report != null ? $"Scene loaded: {report}." : $"Scene '{_sceneKey}' loaded.";

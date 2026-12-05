@@ -61,6 +61,9 @@ public sealed partial class SimWindow
         ImGui.Checkbox("Dirty rects", ref _showDirty);
         ImGui.SameLine();
         ImGui.Checkbox("Event frames", ref _showFrames);
+        ImGui.Checkbox("Projectiles (predicted)", ref _showProjectiles);
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Neither model reports a flying projectile through ISimHarness or draws it into an overlay,\nso the workbench draws the straight-line flight it predicts from the launch spec, up to first contact.\nAfter contact, look at the cells (Grok shows the body once it breaks free; Claude shows the result when the event settles).");
         if (ImGui.Button("Reset view")) ResetView();
         if (ImGui.IsItemHovered()) ImGui.SetTooltip("Fit the scene to the window (zoom 1, no pan).");
         ImGui.SameLine();
@@ -359,6 +362,9 @@ public sealed partial class SimWindow
         if (_eventFrameStep <= 0) _eventFrameStep = EventTimeline.DefaultEventFrameStepS;
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip("While an event is active, Play and Play to end of event step by at most this much sim time (default 1 ms) so the timeline can record in-between frames.");
+        ImGui.SliderFloat("Approach cells / frame", ref _approachCells, 0f, 10f, "%.1f");
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("While a launched projectile is predicted in flight (and briefly after contact), cap the step so it moves at most this many cells per frame. 0 = off.");
         ImGui.SliderInt("Frame budget", ref _timelineBudget, 20, 4000, "%d frames");
         if (_timelineBudget < 4) _timelineBudget = 4;
         tl.FrameBudget = _timelineBudget;

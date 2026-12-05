@@ -114,6 +114,24 @@ Mass, density and thickness overrides sit under a collapsed Overrides tree; chec
 mass prefills the calculated value. Grok Build refuses those overrides; Claude ignores them.
 
 
+**Projectiles.** Neither model reports a flying projectile through `ISimHarness`, and neither draws
+one into an overlay while it is in an event: Claude Code keeps it as a point source / lattice
+indenter (no cells until it lands), and Grok Build stamps its cells at the start but carries the
+motion in an event lattice whose displacement isn't drawn, so the cells sit still until the body
+breaks free as a shard. The workbench therefore draws its own **predicted** outline (orange, View
+panel "Projectiles (predicted)") from the launch spec: a straight line from the start to first
+contact with matter that was there before the launch (gravity ignored), in the live view and on
+timeline frames. While a projectile is predicted in flight, and briefly after contact, the outer
+step is capped so it moves at most **Approach cells / frame** (default 2) per frame. During an
+event, Play takes whole fixed steps so results don't depend on UI frame timing. Launch copies the
+spec on the UI thread. Default aim tries the middle row from the left, then the middle column
+from above (horizontal plates), then other rows, and starts about 12 cells before contact. The
+launcher warns when a scene has solid cells but the model reports zero bonds (Claude doesn't bond
+painted cells, so on wb-* scenes a projectile passes through without breaking anything).
+`SandSim.Runner probe --model M --scene S [--shape circle|rect --size --width --speed --dist F
+--dir D --tx X --ty Y --steps N --play-to-end --then-play --after N --png FILE]` drives the same
+session path headless.
+
 The **Event timeline** panel records a compact frame (every supported overlay, sim time, event
 states) after each outer step while an event is active. Play and Play to end of event use a
 smaller **Event frame step** (default 1 ms) during events so you get tens to hundreds of frames.

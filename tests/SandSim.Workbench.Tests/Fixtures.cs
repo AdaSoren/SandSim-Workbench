@@ -40,6 +40,8 @@ internal sealed class GatedHarness : ISimHarness
     public readonly List<string> Log = new();
     public int StepThreadId;
     public bool ThrowOnStep;
+    public readonly List<double> StepDts = new();
+    public readonly List<string> LaunchedJson = new();
 
     public string Name => "gated";
     public IReadOnlyList<SceneInfo> Scenes => _inner.Scenes;
@@ -51,7 +53,7 @@ internal sealed class GatedHarness : ISimHarness
     public StepResult Step(double dt)
     {
         StepThreadId = Environment.CurrentManagedThreadId;
-        lock (Log) Log.Add("step");
+        lock (Log) { Log.Add("step"); StepDts.Add(dt); }
         Gate.Wait();
         if (ThrowOnStep) throw new InvalidOperationException("boom from model code");
         return _inner.Step(dt);
@@ -63,7 +65,11 @@ internal sealed class GatedHarness : ISimHarness
     public void ReadDebugRects(List<DebugRect> dest) => _inner.ReadDebugRects(dest);
     public CellInfo InspectCell(int x, int y) => _inner.InspectCell(x, y);
     public int Paint(in PaintOp op) { lock (Log) Log.Add("paint"); return _inner.Paint(op); }
-    public bool TryLaunchEvent(EventSpec spec, out int eventId, out string? error) => _inner.TryLaunchEvent(spec, out eventId, out error);
+    public bool TryLaunchEvent(EventSpec spec, out int eventId, out string? error)
+    {
+        lock (Log) LaunchedJson.Add(SpecJson.Serialize<EventSpec>(spec));
+        return _inner.TryLaunchEvent(spec, out eventId, out error);
+    }
     public IReadOnlyList<EventStatus> Events => _inner.Events;
     public FrameSnapshot? GetEventFrame(int eventId, EventFrameWhich which) => _inner.GetEventFrame(eventId, which);
     public AuditTotals ReadAudit() => _inner.ReadAudit();

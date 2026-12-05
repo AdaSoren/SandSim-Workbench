@@ -72,6 +72,8 @@ public sealed partial class SimWindow : SDL3Window
     private float _timelineFps = 10f;
     private float _timelinePlayAcc;
     private double _eventFrameStep = EventTimeline.DefaultEventFrameStepS;
+    private float _approachCells = 2f;
+    private bool _showProjectiles = true;
     private int _timelineBudget = EventTimeline.DefaultFrameBudget;
 
     // View transform (1 = letterboxed fit). Zoom is around the cursor; pan is window pixels.
@@ -124,6 +126,7 @@ public sealed partial class SimWindow : SDL3Window
         _session.StepDt = _stepDt;
         _session.PlayToEndMaxSimS = _playToEndMax;
         _session.EventFrameStep = _eventFrameStep;
+        _session.ApproachCellsPerFrame = _approachCells;
         _session.Timeline.FrameBudget = _timelineBudget;
         _session.Overlay = _overlay == OverlayKind.ChunkDebug ? OverlayKind.ChunkDebug : _overlay;
         _session.ViewFrame = _viewEventId > 0 ? (_viewEventId, _viewWhich) : null;
@@ -494,8 +497,11 @@ public sealed partial class SimWindow : SDL3Window
             dl.AddCircle(c, Math.Max(rad, 2f), Col(255, 255, 255, 180), 32, 1.5f);
         }
 
-        if (_showPreview)
+        // The launch preview is the spec being edited, not the launched projectile: only on the live view.
+        if (_showPreview && histOverlay == null && frame == null)
             DrawLaunchPreview(dl);
+        if (_showProjectiles)
+            DrawProjectileTracks(dl, histOverlay?.SimTime ?? frame?.SimTime ?? _sim.SimTime);
 
         string label = histOverlay != null
             ? $"TIMELINE  {histOverlay.KindLabel}  t = {histOverlay.SimTime:G6} s  ({Math.Clamp(_timelineIndex, 0, Math.Max(0, TimelineFrames.Length - 1)) + 1}/{TimelineFrames.Length})"
