@@ -1,0 +1,18 @@
+{
+  "id": "coarse-wall",
+  "description": "6b: a large structure at a coarse rung. Base cell 1 cm, 10.24 x 5.12 m, every chunk at rung 4 (4 cm cells), vacuum, zero-G. A 24 cm steel wall at x = 6.0 m spanning the scene height, anchored. A projectile smaller than the current 4 cm cell is launched by refining around its path.",
+  "cellSizeM": 0.01,
+  "widthCells": 1024,
+  "heightCells": 512,
+  "slabDepthM": 1.0,
+  "ambientK": 293.15,
+  "edge": "open",
+  "gravity": { "mode": "none" },
+  "defaultRung": 4,
+  "components": [
+    { "id": 1, "objectId": 1, "tag": "wall" }
+  ],
+  "shapes": [
+    { "op": "rect", "material": "steel", "component": 1, "x": 6.0, "y": 0.0, "w": 0.24, "h": 5.12 }
+  ]
+}

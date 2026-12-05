@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>SandSim.Core</RootNamespace>
+    <AssemblyName>SandSim.Core</AssemblyName>
+    <Description>Simulation logic for the 2D falling-sand material sim. No UI or rendering references.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Box2D.NET" Version="3.1.654" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Materials are data (HANDOFF §7): copied next to every app / test that references Core. -->
+    <None Include="..\..\data\materials.json" Link="data\materials.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Harness\Stub\stub-materials.example.json" LogicalName="SandSim.Core.Harness.Stub.stub-materials.example.json" />
+  </ItemGroup>
+</Project>

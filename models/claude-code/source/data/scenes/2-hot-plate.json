@@ -1,0 +1,20 @@
+{
+  "id": "hot-plate",
+  "description": "2b demo: in vacuum and zero-G, a 1200 K steel plate cools by radiation; a 20 cm steel hull panel with a 1000 K inner strip soaks heat through to its outer face.",
+  "cellSizeM": 0.05,
+  "widthCells": 192,
+  "heightCells": 128,
+  "slabDepthM": 1.0,
+  "ambientK": 293.15,
+  "edge": "closed",
+  "gravity": { "mode": "none" },
+  "components": [
+    { "id": 1, "objectId": 1, "tag": "plate" },
+    { "id": 2, "objectId": 2, "tag": "hull_panel" }
+  ],
+  "shapes": [
+    { "op": "rect", "material": "steel", "component": 1, "x": 1.0, "y": 4.5, "w": 3.0, "h": 0.1, "temperatureK": 1200 },
+    { "op": "rect", "material": "steel", "component": 2, "x": 5.0, "y": 0.5, "w": 0.2, "h": 5.0 },
+    { "op": "rect", "material": "steel", "component": 2, "x": 5.15, "y": 2.0, "w": 0.05, "h": 2.0, "temperatureK": 1000 }
+  ]
+}

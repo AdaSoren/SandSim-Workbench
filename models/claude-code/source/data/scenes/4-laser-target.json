@@ -1,0 +1,17 @@
+{
+  "id": "laser-target",
+  "description": "4c: a free 10 x 10 cm plastic block (a Box2D body) floating at rest in vacuum, zero-G, 1 cm cells, open edges; for laser ablation and recoil.",
+  "cellSizeM": 0.01,
+  "widthCells": 128,
+  "heightCells": 64,
+  "slabDepthM": 1.0,
+  "ambientK": 293.15,
+  "edge": "open",
+  "gravity": { "mode": "none" },
+  "components": [
+    { "id": 1, "objectId": 1, "tag": "target_block", "rigidBody": true }
+  ],
+  "shapes": [
+    { "op": "rect", "material": "plastic", "component": 1, "x": 0.6, "y": 0.27, "w": 0.1, "h": 0.1 }
+  ]
+}

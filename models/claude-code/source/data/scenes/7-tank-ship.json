@@ -1,0 +1,25 @@
+{
+  "id": "tank-ship",
+  "description": "7a: a small ship with labelled components in space. Base 1 cm, 3.84 x 1.92 m, open edges, zero-G. Plastic hull (2 cm) around a cabin of air at 1 atm; a plastic fuel tank (30 x 30 cm, 2 cm wall) holding air at +6 atm near the bow; a steel engine block near the stern.",
+  "cellSizeM": 0.01,
+  "widthCells": 384,
+  "heightCells": 192,
+  "slabDepthM": 1.0,
+  "ambientK": 293.15,
+  "edge": "open",
+  "gravity": { "mode": "none" },
+  "components": [
+    { "id": 1, "objectId": 1, "tag": "hull" },
+    { "id": 2, "objectId": 2, "tag": "fuel_tank" },
+    { "id": 3, "objectId": 3, "tag": "engine" }
+  ],
+  "shapes": [
+    { "op": "shell", "material": "plastic", "component": 1, "x": 0.2, "y": 0.2, "w": 3.4, "h": 1.5, "thicknessM": 0.02 },
+    { "op": "shell", "material": "plastic", "component": 2, "x": 0.6, "y": 0.8, "w": 0.3, "h": 0.3, "thicknessM": 0.02 },
+    { "op": "rect", "material": "steel", "component": 3, "x": 2.8, "y": 0.3, "w": 0.4, "h": 0.3 }
+  ],
+  "gas": [
+    { "species": "air", "x": 0.2, "y": 0.2, "w": 3.4, "h": 1.5, "pressurePa": 101325, "temperatureK": 293.15 },
+    { "species": "air", "x": 0.6, "y": 0.8, "w": 0.3, "h": 0.3, "pressurePa": 607950, "temperatureK": 293.15 }
+  ]
+}

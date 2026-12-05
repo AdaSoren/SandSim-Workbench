@@ -1,0 +1,12 @@
+{
+  "name": "habitat-holed",
+  "description": "2c: a hole in the habitat hull: the cabin blows down to vacuum, then the hull cools by radiation.",
+  "harness": "sandsim",
+  "scene": "habitat-holed",
+  "durationS": 180,
+  "stepDtS": 1.0,
+  "sampleIntervalS": 1.0,
+  "auditRelativeTolerance": 1e-9,
+  "snapshotTimesS": [0, 10, 30],
+  "snapshotOverlays": ["material", "temperature", "pressure", "speed"]
+}

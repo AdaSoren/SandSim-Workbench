@@ -1,0 +1,25 @@
+{
+  "id": "convection-box",
+  "description": "2c: a closed 4 x 4 m aluminium box of air at 1 atm with a 700 K steel heater block on the floor at the left. Planetary gravity.",
+  "cellSizeM": 0.05,
+  "widthCells": 96,
+  "heightCells": 96,
+  "slabDepthM": 1.0,
+  "ambientK": 293.15,
+  "edge": "closed",
+  "gravity": { "mode": "down", "strengthMs2": 9.81 },
+  "components": [
+    { "id": 1, "objectId": 1, "tag": "box" },
+    { "id": 2, "objectId": 1, "tag": "heater" }
+  ],
+  "shapes": [
+    { "op": "shell", "material": "aluminium", "component": 1, "x": 0.4, "y": 0.4, "w": 4.0, "h": 4.0, "thicknessM": 0.1 },
+    { "op": "rect", "material": "steel", "component": 2, "x": 0.7, "y": 0.5, "w": 0.6, "h": 0.4, "temperatureK": 700 }
+  ],
+  "gas": [
+    { "species": "air", "x": 0.4, "y": 0.4, "w": 4.0, "h": 4.0, "pressurePa": 101325, "temperatureK": 293.15 }
+  ],
+  "variants": [
+    { "id": "convection-box-zero-g", "description": "The same heated box with gravity off.", "gravity": { "mode": "none" } }
+  ]
+}

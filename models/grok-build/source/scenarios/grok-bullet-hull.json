@@ -1,0 +1,31 @@
+{
+  "name": "grok-bullet-hull",
+  "description": "A 3 x 3 cm steel (\"wall\") slug at 500 m/s into the middle of the 2 cm aluminium left wall of the pressurised hull-section (1 cm cells, zero-G, vacuum outside).",
+  "harness": "grok-build",
+  "scene": "hull-section",
+  "durationS": 0.4,
+  "stepDtS": 0.0005,
+  "sampleIntervalS": 0.001,
+  "snapshotTimesS": [0, 0.0005, 0.002, 0.05, 0.4],
+  "snapshotOverlays": ["material", "temperature", "pressure", "damage", "componentId", "chunkDebug"],
+  "ranges": { "temperature": [250, 1200], "pressure": [100, 150000] },
+  "pngScale": 3,
+  "writeEventFrames": true,
+  "events": [
+    {
+      "type": "projectile",
+      "name": "slug",
+      "atTimeS": 0,
+      "shape": "rectangle",
+      "lengthM": 0.03,
+      "widthM": 0.03,
+      "material": "steel",
+      "speedMs": 500,
+      "directionDeg": 0,
+      "start": "distanceBeforeTarget",
+      "targetXM": 1.20,
+      "targetYM": 0.635,
+      "startDistanceM": 0.085
+    }
+  ]
+}

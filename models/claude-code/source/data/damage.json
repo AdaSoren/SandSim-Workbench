@@ -1,0 +1,13 @@
+{
+  "_comment": "SandSim damage-assessment weights (§9). damage_fraction = clamp(sum(weight * metric), 0, 1); 1 if nothing of the component remains. Metrics are 0..1: massLost (fraction of mass gone), bondsBroken (fraction of first-frame bonds broken), overTemperature ((peak - start) / (melt - start) of the component's main material), vacuumExposure (increase in the fraction of cells with a face on vacuum), pressureLoss (fractional drop of the pressure the component enclosed). Data, not physics: the host maps the fraction to functional / reduced / destroyed.",
+  "version": 1,
+  "weights": {
+    "massLost": 1.0,
+    "bondsBroken": 0.5,
+    "overTemperature": 0.3,
+    "vacuumExposure": 0.2,
+    "pressureLoss": 0.5
+  },
+  "vacuumPressurePa": 100,
+  "enclosedPressurePa": 1000
+}

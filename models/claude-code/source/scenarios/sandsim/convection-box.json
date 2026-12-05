@@ -1,0 +1,12 @@
+{
+  "name": "convection-box",
+  "description": "2c: a heater in a closed box of air drives a rising plume on a planet.",
+  "harness": "sandsim",
+  "scene": "convection-box",
+  "durationS": 60,
+  "stepDtS": 0.1,
+  "sampleIntervalS": 1.0,
+  "auditRelativeTolerance": 1e-9,
+  "snapshotTimesS": [0, 10, 30],
+  "snapshotOverlays": ["material", "temperature", "pressure", "speed"]
+}

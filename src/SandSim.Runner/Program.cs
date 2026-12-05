@@ -1,0 +1,118 @@
+using System;
+using System.IO;
+using SandSim.Core.Harness;
+using SandSim.Runner;
+using SandSim.Workbench;
+
+// SandSim.Runner (workbench): headless scenario runner over any model plugin. No display needed.
+//
+//   SandSim.Runner run <scenario.json> [--out DIR] [--model NAME] [--fail-on-audit]
+//   SandSim.Runner list                 models, their commits, and their scenes by source
+//   SandSim.Runner smoke [--model NAME] [--steps N]   load each model (or one) and step its first scene
+//   SandSim.Runner example <kind>       print an example spec (projectile | laser | blast) or scenario
+
+if (args.Length == 0 || args[0] is "-h" or "--help" or "help")
+{
+    Console.WriteLine("Usage:\n  SandSim.Runner run <scenario.json> [--out DIR] [--model NAME] [--fail-on-audit]\n  SandSim.Runner list\n  SandSim.Runner smoke [--model NAME] [--steps N]\n  SandSim.Runner example projectile|laser|blast|scenario\n\n--harness is accepted as an alias of --model. Models: stub plus models/*/model.json.");
+    return 0;
+}
+
+var catalog = ModelCatalog.Discover();
+var neutral = WorkbenchScene.LoadFolder(RunnerHost.ScenesDirectory());
+
+string? Opt(string name, string? alias = null)
+{
+    for (int i = 1; i < args.Length - 1; i++)
+        if (args[i] == name || (alias != null && args[i] == alias)) return args[i + 1];
+    return null;
+}
+
+switch (args[0])
+{
+    case "list":
+        foreach (var entry in catalog.Entries)
+        {
+            Console.WriteLine($"{entry.Name}  [{entry.DisplayName}{(entry.ShortCommit != null ? " @ " + entry.ShortCommit : "")}]{(entry.Problem != null ? "  UNAVAILABLE: " + entry.Problem : "")}");
+            if (entry.Problem != null) continue;
+            using var m = catalog.Load(entry);
+            var scenes = SceneCatalog.Build(m.Harness, entry, neutral);
+            foreach (var group in new[] { SceneSource.Model, SceneSource.Workbench })
+            {
+                Console.WriteLine(group == SceneSource.Model ? "  Model scenes:" : "  Workbench scenes:");
+                foreach (var s in scenes)
+                    if (s.Source == group) Console.WriteLine($"    {s.Key}: {s.Description}");
+            }
+        }
+        return 0;
+
+    case "smoke":
+    {
+        int steps = int.TryParse(Opt("--steps"), out int n) ? n : 3;
+        string? only = Opt("--model", "--harness");
+        int failures = 0;
+        foreach (var entry in catalog.Entries)
+        {
+            if (only != null && !entry.Matches(only)) continue;
+            try
+            {
+                var r = RunnerHost.Smoke(catalog, entry, neutral, steps);
+                Console.WriteLine(r);
+            }
+            catch (Exception e)
+            {
+                failures++;
+                Console.WriteLine($"{entry.Name}: FAILED {e.GetType().Name}: {e.Message}");
+            }
+        }
+        return failures == 0 ? 0 : 4;
+    }
+
+    case "example":
+        string kind = args.Length > 1 ? args[1] : "scenario";
+        Console.WriteLine(kind switch
+        {
+            "projectile" => SpecJson.Serialize<EventSpec>(new ProjectileSpec { Name = "bullet" }),
+            "laser" => SpecJson.Serialize<EventSpec>(new LaserSpec { Name = "laser" }),
+            "blast" => SpecJson.Serialize<EventSpec>(new BlastSpec { Name = "blast" }),
+            _ => new Scenario { Name = "example", Scene = "stub-hull", Events = { new ProjectileSpec { Name = "bullet" } } }.ToJson(),
+        });
+        return 0;
+
+    case "run":
+    {
+        if (args.Length < 2)
+        {
+            Console.Error.WriteLine("run needs a scenario path.");
+            return 1;
+        }
+        string path = args[1];
+        string? outDir = null, model = null;
+        bool failOnAudit = false;
+        for (int i = 2; i < args.Length; i++)
+        {
+            if (args[i] == "--out" && i + 1 < args.Length) outDir = args[++i];
+            else if (args[i] is "--model" or "--harness" && i + 1 < args.Length) model = args[++i];
+            else if (args[i] == "--fail-on-audit") failOnAudit = true;
+            else { Console.Error.WriteLine($"Unknown argument '{args[i]}'."); return 1; }
+        }
+        var scenario = Scenario.Load(path);
+        string want = model ?? scenario.Harness ?? ModelCatalog.StubName;
+        var entry = catalog.Find(want);
+        if (entry == null) { Console.Error.WriteLine($"Unknown model '{want}'."); return 1; }
+        outDir ??= Path.Combine("runner-output", entry.Name, scenario.Name);
+        using (var m = catalog.Load(entry))
+        {
+            var report = RunnerHost.LoadScene(m.Harness, entry, neutral, scenario.Scene);
+            if (report != null) Console.WriteLine("  " + report);
+            var summary = ScenarioRunner.Run(m.Harness, scenario, outDir, Console.WriteLine, loadScene: false);
+            foreach (var e in summary.LaunchErrors)
+                Console.WriteLine("  launch error: " + e);
+            if (summary.StepFailed) return 3;
+            return failOnAudit && !summary.AuditOk ? 2 : 0;
+        }
+    }
+
+    default:
+        Console.Error.WriteLine($"Unknown command '{args[0]}'. Try --help.");
+        return 1;
+}

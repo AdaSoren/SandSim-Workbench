@@ -1,0 +1,76 @@
+using System;
+using System.Collections.Generic;
+using SandSim.Core.Harness;
+
+namespace SandSim.Workbench;
+
+/// <summary>
+/// Immutable picture of the sim, published by the sim thread. The UI only ever
+/// reads snapshots, so it never touches model code and never waits for it.
+/// Arrays are fresh per snapshot and never written after publishing.
+/// </summary>
+public sealed class SimSnapshot
+{
+    public static readonly SimSnapshot Empty = new();
+
+    /// <summary>Increments with every publish.</summary>
+    public long Version { get; init; }
+    /// <summary>Increments when a model or scene is (re)loaded, so the UI can reset per-scene state.</summary>
+    public int LoadGeneration { get; init; }
+
+    public ModelEntry? Model { get; init; }
+    public bool HasSim => Model != null;
+    public string Name { get; init; } = "";
+    public IReadOnlyList<SceneEntry> Scenes { get; init; } = Array.Empty<SceneEntry>();
+    public string? CurrentSceneKey { get; init; }
+    public string? CurrentSceneId { get; init; }
+    public GridInfo Grid { get; init; }
+    public double SimTime { get; init; }
+    public double SuggestedDt { get; init; }
+    public IReadOnlyList<MaterialInfo> Materials { get; init; } = Array.Empty<MaterialInfo>();
+    public IReadOnlyList<OverlayKind> SupportedOverlays { get; init; } = Array.Empty<OverlayKind>();
+    public IReadOnlyDictionary<OverlayKind, OverlayInfo> OverlayInfos { get; init; } = new Dictionary<OverlayKind, OverlayInfo>();
+
+    /// <summary>Material ids as floats (always captured; used for picking and launcher defaults).</summary>
+    public float[] MaterialField { get; init; } = Array.Empty<float>();
+    /// <summary>The overlay the UI asked for when this was captured, and its data (null if unsupported).</summary>
+    public OverlayKind FieldKind { get; init; }
+    public float[]? Field { get; init; }
+    public IReadOnlyList<DebugRect> Rects { get; init; } = Array.Empty<DebugRect>();
+
+    public IReadOnlyList<EventStatus> Events { get; init; } = Array.Empty<EventStatus>();
+    public AuditTotals Audit { get; init; }
+    public IReadOnlyDictionary<string, double> Metrics { get; init; } = new Dictionary<string, double>();
+    public StepResult LastStep { get; init; }
+    public double LastStepWallS { get; init; }
+
+    /// <summary>InspectCell of the selected cell, captured on the sim thread.</summary>
+    public (int X, int Y)? SelectedCell { get; init; }
+    public CellInfo SelectedInfo { get; init; }
+
+    /// <summary>Stored event frame the UI asked to view, if the sim has it.</summary>
+    public (int Id, EventFrameWhich Which)? ViewedFrameKey { get; init; }
+    public FrameSnapshot? ViewedFrame { get; init; }
+
+    public string? ScenarioName { get; init; }
+    public double ScenarioDurationS { get; init; }
+    public bool ScenarioFinished { get; init; }
+
+    public bool Playing { get; init; }
+    public string Status { get; init; } = "";
+
+    public OverlayInfo DescribeOverlay(OverlayKind kind) =>
+        OverlayInfos.TryGetValue(kind, out var info) ? info : default;
+
+    public bool TryInspect(int x, int y, out CellInfo info)
+    {
+        info = SelectedInfo;
+        return SelectedCell is { } c && c.X == x && c.Y == y;
+    }
+
+    public bool IsSolid(int x, int y)
+    {
+        int i = y * Grid.Width + x;
+        return i >= 0 && i < MaterialField.Length && x >= 0 && x < Grid.Width && MaterialField[i] != 0;
+    }
+}

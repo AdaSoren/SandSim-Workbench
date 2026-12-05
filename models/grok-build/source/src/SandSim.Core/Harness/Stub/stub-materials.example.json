@@ -1,0 +1,11 @@
+{
+  "_comment": "EXAMPLE ONLY. Used by the stub harness, which has no physics. It is not a schema for your sim: your sim defines its own data/materials.json with whatever properties it needs, and documents the schema in NOTES.md. The tools only need an id, a name and a display colour per material, which your adapter reports through ISimHarness.Materials.",
+  "materials": [
+    { "name": "vacuum", "color": "#000000" },
+    { "name": "steel", "color": "#8a96a8" },
+    { "name": "aluminium", "color": "#c8ccd2" },
+    { "name": "plastic", "color": "#e0c060" },
+    { "name": "sand", "color": "#d2b070" },
+    { "name": "copper", "color": "#c87533" }
+  ]
+}

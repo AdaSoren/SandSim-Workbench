@@ -1,0 +1,14 @@
+{
+  "name": "claude-code",
+  "displayName": "Claude Code",
+  "harnessName": "sandsim",
+  "assembly": "SandSim.Model.ClaudeCode",
+  "harnessType": "SandSim.Core.Sim.SandSimHarness",
+  "sourceRepo": "/workspace/sand-sim-runs/claude-code",
+  "branch": "model/claude-code",
+  "commit": "aba0a6a09fdc23de8b3ecd92ad8fcf2d55621573",
+  "scoredCommit": "aba0a6a09fdc23de8b3ecd92ad8fcf2d55621573",
+  "canvasScene": "plates",
+  "workbenchScenes": [],
+  "notes": "Snapshot is the whole scored run."
+}

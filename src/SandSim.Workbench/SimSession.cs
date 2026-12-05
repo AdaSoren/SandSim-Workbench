@@ -1,0 +1,480 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using SandSim.Core.Harness;
+
+namespace SandSim.Workbench;
+
+/// <summary>
+/// Owns the loaded model and runs ALL model code on one dedicated sim thread
+/// (the contract says harness methods are called from one thread). The UI posts
+/// requests, which run in order, and reads <see cref="Snapshot"/>, which the sim
+/// thread replaces after every request and at most every PublishInterval while
+/// playing. Nothing on the UI side ever waits for the sim.
+///
+/// Model code can't be cancelled: a step or event that takes minutes holds the
+/// sim thread for minutes. Requests made meanwhile queue up behind it.
+/// </summary>
+public sealed class SimSession : IDisposable
+{
+    private readonly ModelCatalog _catalog;
+    private readonly IReadOnlyList<WorkbenchScene> _neutralScenes;
+    private readonly ConcurrentQueue<Request> _queue = new();
+    private readonly AutoResetEvent _wake = new(false);
+    private readonly Thread _thread;
+    private readonly Stopwatch _clock = Stopwatch.StartNew();
+    private readonly object _auditLock = new();
+    private readonly List<AuditTotals> _auditLog = new();
+    private volatile bool _stop;
+
+    // Sim-thread state.
+    private LoadedModel? _model;
+    private List<SceneEntry> _scenes = new();
+    private string? _sceneKey;
+    private ScenarioPlayer? _scenario;
+    private StepResult _lastStep;
+    private double _lastStepWall;
+    private int _loadGeneration;
+    private long _version;
+    private string _status = "";
+    private (int Id, EventFrameWhich Which, int EventCount)? _frameCacheKey;
+    private FrameSnapshot? _frameCache;
+
+    // Shared settings (UI writes, sim thread reads).
+    private volatile bool _playing;
+    private double _simSpeed = 0.1, _stepDt = 0.01;
+    private volatile int _overlay;
+    private (int X, int Y)? _selected;
+    private (int Id, EventFrameWhich Which)? _viewFrame;
+    private volatile bool _publishRequested;
+    private int _pending;
+
+    // Busy indicator.
+    private long _busySinceTicks;       // 0 = idle
+    private volatile string _busyLabel = "";
+
+    private SimSnapshot _snapshot = SimSnapshot.Empty;
+
+    public SimSession(ModelCatalog catalog, IReadOnlyList<WorkbenchScene>? neutralScenes = null)
+    {
+        _catalog = catalog;
+        _neutralScenes = neutralScenes ?? Array.Empty<WorkbenchScene>();
+        _thread = new Thread(Loop, 64 * 1024 * 1024) { IsBackground = true, Name = "sim" };
+        _thread.Start();
+    }
+
+    public ModelCatalog Catalog => _catalog;
+    public TimeSpan PublishInterval { get; set; } = TimeSpan.FromMilliseconds(33);
+
+    /// <summary>Latest published snapshot. Never blocks.</summary>
+    public SimSnapshot Snapshot => Volatile.Read(ref _snapshot);
+
+    /// <summary>Requests waiting behind the one that is running.</summary>
+    public int PendingRequests => Volatile.Read(ref _pending);
+
+    /// <summary>What the sim thread is doing right now, or null when idle.</summary>
+    public (string Label, TimeSpan Elapsed)? Busy
+    {
+        get
+        {
+            long since = Interlocked.Read(ref _busySinceTicks);
+            if (since == 0) return null;
+            return (_busyLabel, TimeSpan.FromTicks(Math.Max(0, _clock.Elapsed.Ticks - since)));
+        }
+    }
+
+    public bool Playing
+    {
+        get => _playing;
+        set { _playing = value; _wake.Set(); }
+    }
+
+    public double SimSpeed { get => Volatile.Read(ref _simSpeed); set => Volatile.Write(ref _simSpeed, Math.Max(1e-12, value)); }
+    public double StepDt { get => Volatile.Read(ref _stepDt); set => Volatile.Write(ref _stepDt, Math.Max(1e-9, value)); }
+
+    /// <summary>Overlay captured into snapshots. Changing it asks for a fresh snapshot.</summary>
+    public OverlayKind Overlay
+    {
+        get => (OverlayKind)_overlay;
+        set { if (_overlay != (int)value) { _overlay = (int)value; RequestPublish(); } }
+    }
+
+    public (int X, int Y)? SelectedCell
+    {
+        get { lock (_auditLock) return _selected; }
+        set { lock (_auditLock) _selected = value; RequestPublish(); }
+    }
+
+    public (int Id, EventFrameWhich Which)? ViewFrame
+    {
+        get { lock (_auditLock) return _viewFrame; }
+        set { lock (_auditLock) _viewFrame = value; RequestPublish(); }
+    }
+
+    public void RequestPublish()
+    {
+        _publishRequested = true;
+        _wake.Set();
+    }
+
+    /// <summary>Audit totals recorded since <paramref name="cursor"/> (every step, paint, launch).</summary>
+    public int DrainAudit(ref int cursor, List<AuditTotals> dest)
+    {
+        lock (_auditLock)
+        {
+            if (cursor > _auditLog.Count) cursor = 0;
+            int n = _auditLog.Count - cursor;
+            for (int i = cursor; i < _auditLog.Count; i++) dest.Add(_auditLog[i]);
+            cursor = _auditLog.Count;
+            return n;
+        }
+    }
+
+    // ------------------------------------------------------------ requests
+
+    /// <summary>Run <paramref name="work"/> on the sim thread after everything already queued.</summary>
+    public Task<T> Invoke<T>(string label, Func<ISimHarness?, T> work)
+    {
+        var tcs = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Enqueue(label, () =>
+        {
+            try { tcs.SetResult(work(_model?.Harness)); }
+            catch (Exception e) { tcs.SetException(e); throw; }
+        });
+        return tcs.Task;
+    }
+
+    public Task SwitchModel(ModelEntry entry, bool keepScene = true) =>
+        Invoke($"Loading model {entry.DisplayName}", _ => { DoSwitchModel(entry, keepScene ? _sceneKey : null); return 0; });
+
+    public Task LoadScene(string keyOrId) =>
+        Invoke($"Loading scene {keyOrId}", _ => { DoLoadScene(keyOrId); return 0; });
+
+    /// <summary>Load a scenario's scene and arm its events. Switches model first if the scenario names one.</summary>
+    public Task LoadScenario(Scenario scenario) =>
+        Invoke($"Loading scenario {scenario.Name}", _ =>
+        {
+            if (scenario.Harness != null && (_model == null || !_model.Entry.Matches(scenario.Harness)))
+            {
+                var entry = _catalog.Find(scenario.Harness) ?? throw new InvalidOperationException($"Scenario wants model '{scenario.Harness}', which the workbench doesn't have.");
+                DoSwitchModel(entry, null);
+            }
+            DoLoadScene(scenario.Scene);
+            _scenario = new ScenarioPlayer(RequireSim(), scenario, loadScene: false);
+            if (scenario.StepDtS is > 0) StepDt = scenario.StepDtS.Value;
+            _status = $"Scenario '{scenario.Name}' loaded: {scenario.Events.Count} events over {scenario.DurationS:G4} s.";
+            return 0;
+        });
+
+    /// <summary>Queue <paramref name="count"/> steps of dt (through the scenario if one is armed).</summary>
+    public Task<bool> Step(double dt, int count = 1) =>
+        Invoke(count == 1 ? $"Step {dt:G4} s" : $"Step {count} x {dt:G4} s", _ =>
+        {
+            for (int i = 0; i < count; i++)
+            {
+                if (count > 1) _busyLabel = $"Step {i + 1}/{count} x {dt:G4} s";
+                if (!DoStep(dt)) return false;
+                if (i + 1 < count) Publish();
+            }
+            return true;
+        });
+
+    public Task<int> Paint(PaintOp op) =>
+        Invoke("Paint", sim =>
+        {
+            int n = RequireSim().Paint(op);
+            RecordAudit();
+            return n;
+        });
+
+    public Task<(bool Ok, int Id, string? Error)> Launch(EventSpec spec) =>
+        Invoke($"Launching {spec.Kind} '{spec.Name}'", _ =>
+        {
+            var sim = RequireSim();
+            spec.AtTimeS = sim.SimTime;
+            bool ok = sim.TryLaunchEvent(spec, out int id, out string? err);
+            RecordAudit();
+            _status = ok ? $"Launched {spec.Kind} as event {id} at t={sim.SimTime:G6} s." : "Sim refused: " + (string.IsNullOrWhiteSpace(err) ? "(no reason given)" : err);
+            return (ok, id, err);
+        });
+
+    private void Enqueue(string label, Action action)
+    {
+        Interlocked.Increment(ref _pending);
+        _queue.Enqueue(new Request(label, action));
+        _wake.Set();
+    }
+
+    private sealed record Request(string Label, Action Action);
+
+    // ------------------------------------------------------------ sim thread
+
+    private void Loop()
+    {
+        double owed = 0, lastWall = _clock.Elapsed.TotalSeconds, lastPublish = 0;
+        while (!_stop)
+        {
+            if (_queue.TryDequeue(out var req))
+            {
+                Interlocked.Decrement(ref _pending);
+                RunBusy(req.Label, req.Action);
+                Publish();
+                lastWall = _clock.Elapsed.TotalSeconds;
+                lastPublish = lastWall;
+                continue;
+            }
+
+            double now = _clock.Elapsed.TotalSeconds;
+            if (_playing && _model != null)
+            {
+                double speed = SimSpeed, dt = StepDt;
+                owed = Math.Min(owed + speed * (now - lastWall), dt * 4);
+                lastWall = now;
+                double minChunk = Math.Min(dt, speed * 0.016);
+                if (owed >= minChunk && owed > 1e-15)
+                {
+                    double step = Math.Min(dt, owed);
+                    owed -= step;
+                    bool ok = false;
+                    RunBusy($"Playing: step {step:G4} s", () => ok = DoStep(step));
+                    if (!ok) _playing = false;
+                    double after = _clock.Elapsed.TotalSeconds;
+                    if (!ok || _publishRequested || after - lastPublish >= PublishInterval.TotalSeconds)
+                    {
+                        Publish();
+                        lastPublish = after;
+                    }
+                    continue;
+                }
+                if (_publishRequested) { Publish(); lastPublish = now; }
+                _wake.WaitOne(2);
+            }
+            else
+            {
+                owed = 0;
+                lastWall = now;
+                if (_publishRequested) { Publish(); lastPublish = now; continue; }
+                _wake.WaitOne(100);
+            }
+        }
+    }
+
+    private void RunBusy(string label, Action action)
+    {
+        _busyLabel = label;
+        Interlocked.Exchange(ref _busySinceTicks, Math.Max(1, _clock.Elapsed.Ticks));
+        try { action(); }
+        catch (Exception e)
+        {
+            _playing = false;
+            _status = $"{label} failed: {e.GetType().Name}: {e.Message}";
+        }
+        finally { Interlocked.Exchange(ref _busySinceTicks, 0); }
+    }
+
+    private ISimHarness RequireSim() => _model?.Harness ?? throw new InvalidOperationException("No model loaded.");
+
+    private bool DoStep(double dt)
+    {
+        var sim = RequireSim();
+        long t0 = Stopwatch.GetTimestamp();
+        _lastStep = _scenario != null && !_scenario.Finished ? _scenario.StepOnce(sim.SimTime + dt) : sim.Step(dt);
+        _lastStepWall = Stopwatch.GetElapsedTime(t0).TotalSeconds;
+        RecordAudit();
+        if (_lastStep.Status != StepStatus.Ok)
+        {
+            _status = $"Step failed at t={sim.SimTime:G6} s ({_lastStep.Status}).";
+            return false;
+        }
+        return true;
+    }
+
+    private void RecordAudit()
+    {
+        var a = RequireSim().ReadAudit();
+        lock (_auditLock) _auditLog.Add(a);
+    }
+
+    private void DoSwitchModel(ModelEntry entry, string? keepSceneKey)
+    {
+        _playing = false;
+        _scenario = null;
+        _frameCache = null;
+        _frameCacheKey = null;
+        if (_model != null)
+        {
+            _busyLabel = $"Unloading {_model.Entry.DisplayName}";
+            _model.Unload();
+            _model = null;
+            _scenes = new List<SceneEntry>();
+        }
+        _busyLabel = $"Loading model {entry.DisplayName}";
+        try
+        {
+            _model = _catalog.Load(entry);
+        }
+        catch (Exception e)
+        {
+            _status = $"Couldn't load {entry.DisplayName}: {e.Message}";
+            _loadGeneration++;
+            _sceneKey = null;
+            return;
+        }
+        var sim = _model.Harness;
+        _scenes = SceneCatalog.Build(sim, entry, _neutralScenes);
+        string? note = null;
+        SceneEntry? target = keepSceneKey != null ? SceneCatalog.Find(_scenes, keepSceneKey) : null;
+        if (keepSceneKey != null && target == null)
+            note = $"Scene '{keepSceneKey}' isn't in {entry.DisplayName}.";
+        target ??= (sim.CurrentSceneId != null ? SceneCatalog.Find(_scenes, sim.CurrentSceneId) : null) ?? _scenes.FirstOrDefault();
+        if (target != null)
+        {
+            bool alreadyLoaded = target.Neutral == null && sim.CurrentSceneId == target.Id;
+            if (!alreadyLoaded) DoLoadScene(target.Key);
+            else { _sceneKey = target.Key; AfterLoad(null); }
+        }
+        else AfterLoad(null);
+        string commit = entry.ShortCommit != null ? $" @ {entry.ShortCommit}" : "";
+        _status = $"Loaded {entry.DisplayName}{commit}. " + (note != null ? note + " " : "") + _status;
+    }
+
+    private void DoLoadScene(string keyOrId)
+    {
+        var sim = RequireSim();
+        var entry = SceneCatalog.Find(_scenes, keyOrId) ?? throw new InvalidOperationException($"{_model!.Entry.DisplayName} has no scene '{keyOrId}'.");
+        _scenario = null;
+        _busyLabel = $"Loading scene {entry.Id}";
+        var report = SceneCatalog.Load(sim, _model!.Entry, entry);
+        _sceneKey = entry.Key;
+        AfterLoad(report);
+    }
+
+    private void AfterLoad(SceneLoadReport? report)
+    {
+        var sim = RequireSim();
+        _loadGeneration++;
+        _lastStep = default;
+        _frameCache = null;
+        _frameCacheKey = null;
+        lock (_auditLock) _auditLog.Clear();
+        RecordAudit();
+        if (sim.SuggestedDt > 0) StepDt = sim.SuggestedDt;
+        _status = report != null ? $"Scene loaded: {report}." : $"Scene '{_sceneKey}' loaded.";
+    }
+
+    /// <summary>Capture a snapshot from the harness. Sim thread only.</summary>
+    private void Publish()
+    {
+        _publishRequested = false;
+        var sim = _model?.Harness;
+        if (sim == null)
+        {
+            Volatile.Write(ref _snapshot, new SimSnapshot { Version = ++_version, LoadGeneration = _loadGeneration, Status = _status, Playing = _playing });
+            return;
+        }
+        try
+        {
+            var g = sim.Grid;
+            var supported = sim.SupportedOverlays.ToArray();
+            var infos = new Dictionary<OverlayKind, OverlayInfo>();
+            foreach (var k in supported) infos[k] = sim.DescribeOverlay(k);
+
+            var mat = new float[Math.Max(0, g.CellCount)];
+            if (!sim.ReadOverlay(OverlayKind.Material, mat)) Array.Fill(mat, 0f);
+            var kind = (OverlayKind)_overlay;
+            float[]? field;
+            if (kind == OverlayKind.Material) field = mat;
+            else
+            {
+                field = new float[mat.Length];
+                if (!sim.ReadOverlay(kind, field)) field = null;
+            }
+            var rects = new List<DebugRect>();
+            sim.ReadDebugRects(rects);
+            var events = sim.Events.ToArray();
+            var metrics = new Dictionary<string, double>();
+            sim.ReadMetrics(metrics);
+
+            (int X, int Y)? sel;
+            (int Id, EventFrameWhich Which)? view;
+            lock (_auditLock) { sel = _selected; view = _viewFrame; }
+            CellInfo info = default;
+            if (sel is { } c && c.X >= 0 && c.Y >= 0 && c.X < g.Width && c.Y < g.Height) info = sim.InspectCell(c.X, c.Y);
+            else sel = null;
+
+            FrameSnapshot? frame = null;
+            if (view is { } v)
+            {
+                var key = (v.Id, v.Which, events.Length);
+                if (_frameCacheKey != key || _frameCache == null)
+                {
+                    _frameCache = sim.GetEventFrame(v.Id, v.Which);
+                    _frameCacheKey = key;
+                }
+                frame = _frameCache;
+            }
+
+            Volatile.Write(ref _snapshot, new SimSnapshot
+            {
+                Version = ++_version,
+                LoadGeneration = _loadGeneration,
+                Model = _model!.Entry,
+                Name = sim.Name,
+                Scenes = _scenes,
+                CurrentSceneKey = _sceneKey,
+                CurrentSceneId = sim.CurrentSceneId,
+                Grid = g,
+                SimTime = sim.SimTime,
+                SuggestedDt = sim.SuggestedDt,
+                Materials = sim.Materials.ToArray(),
+                SupportedOverlays = supported,
+                OverlayInfos = infos,
+                MaterialField = mat,
+                FieldKind = kind,
+                Field = field,
+                Rects = rects,
+                Events = events,
+                Audit = sim.ReadAudit(),
+                Metrics = metrics,
+                LastStep = _lastStep,
+                LastStepWallS = _lastStepWall,
+                SelectedCell = sel,
+                SelectedInfo = info,
+                ViewedFrameKey = view,
+                ViewedFrame = frame,
+                ScenarioName = _scenario?.Scenario.Name,
+                ScenarioDurationS = _scenario?.Scenario.DurationS ?? 0,
+                ScenarioFinished = _scenario?.Finished ?? false,
+                Playing = _playing,
+                Status = _status,
+            });
+        }
+        catch (Exception e)
+        {
+            _playing = false;
+            _status = $"Snapshot failed: {e.GetType().Name}: {e.Message}";
+            Volatile.Write(ref _snapshot, new SimSnapshot { Version = ++_version, LoadGeneration = _loadGeneration, Status = _status, Model = _model?.Entry });
+        }
+    }
+
+    /// <summary>
+    /// Stop the sim thread. If model code is still running it can't be interrupted:
+    /// the thread is a background thread, so it is abandoned when the process exits.
+    /// </summary>
+    public void Dispose()
+    {
+        _stop = true;
+        _playing = false;
+        _wake.Set();
+        if (_thread.Join(TimeSpan.FromSeconds(2)))
+        {
+            _model?.Unload();
+            _model = null;
+        }
+        _wake.Dispose();
+    }
+}

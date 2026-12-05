@@ -1,0 +1,111 @@
+{
+  "id": "plates",
+  "description": "3a: two plates spanning 2 m between anchored supports, in vacuum and zero-G, 1 cm cells. Top: thin plastic (2 cm). Bottom: thicker steel (8 cm).",
+  "cellSizeM": 0.01,
+  "widthCells": 256,
+  "heightCells": 128,
+  "slabDepthM": 1.0,
+  "ambientK": 293.15,
+  "edge": "closed",
+  "gravity": {
+    "mode": "none"
+  },
+  "components": [
+    {
+      "id": 1,
+      "objectId": 1,
+      "tag": "plastic_plate"
+    },
+    {
+      "id": 2,
+      "objectId": 2,
+      "tag": "steel_plate"
+    },
+    {
+      "id": 3,
+      "objectId": 3,
+      "tag": "sand_heap"
+    }
+  ],
+  "shapes": [
+    {
+      "op": "rect",
+      "material": "plastic",
+      "component": 1,
+      "x": 0.18,
+      "y": 0.9,
+      "w": 2.2,
+      "h": 0.02
+    },
+    {
+      "op": "rect",
+      "material": "plastic",
+      "component": 1,
+      "x": 0.18,
+      "y": 0.9,
+      "w": 0.1,
+      "h": 0.02,
+      "anchored": true
+    },
+    {
+      "op": "rect",
+      "material": "plastic",
+      "component": 1,
+      "x": 2.28,
+      "y": 0.9,
+      "w": 0.1,
+      "h": 0.02,
+      "anchored": true
+    },
+    {
+      "op": "rect",
+      "material": "steel",
+      "component": 2,
+      "x": 0.18,
+      "y": 0.3,
+      "w": 2.2,
+      "h": 0.08
+    },
+    {
+      "op": "rect",
+      "material": "steel",
+      "component": 2,
+      "x": 0.18,
+      "y": 0.3,
+      "w": 0.1,
+      "h": 0.08,
+      "anchored": true
+    },
+    {
+      "op": "rect",
+      "material": "steel",
+      "component": 2,
+      "x": 2.28,
+      "y": 0.3,
+      "w": 0.1,
+      "h": 0.08,
+      "anchored": true
+    }
+  ],
+  "variants": [
+    {
+      "id": "plates-planet",
+      "description": "3b: the same plates under 9.81 m/s^2 gravity, with a block of sand standing on the steel plate. A shard knocked out of the plastic plate falls as a Box2D body onto the steel plate; the sand stays CA.",
+      "gravity": {
+        "mode": "down",
+        "strengthMs2": 9.81
+      },
+      "extraShapes": [
+        {
+          "op": "rect",
+          "material": "sand",
+          "component": 3,
+          "x": 0.4,
+          "y": 0.38,
+          "w": 0.2,
+          "h": 0.2
+        }
+      ]
+    }
+  ]
+}

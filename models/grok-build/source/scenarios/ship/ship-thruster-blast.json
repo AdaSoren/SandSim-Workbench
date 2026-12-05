@@ -1,0 +1,18 @@
+{
+  "name": "ship-thruster-blast",
+  "description": "Thruster section of the modular ship: the chamber holds 3 MPa / 3300 K steam (blowing down through the open nozzle from t=0). A 10 MJ, 0.5 ms energy release in the chamber gas at t=0 (hard-start / injector explosion).",
+  "harness": "grok-build",
+  "scene": "modular-ship",
+  "durationS": 0.6,
+  "stepDtS": 0.002,
+  "sampleIntervalS": 0.005,
+  "snapshotTimesS": [0, 0.005, 0.02, 0.1, 0.6],
+  "snapshotOverlays": ["material", "temperature", "pressure", "damage", "chunkDebug"],
+  "ranges": { "temperature": [250, 4000], "pressure": [100, 6000000] },
+  "pngScale": 2,
+  "writeEventFrames": true,
+  "events": [
+    { "type": "blast", "name": "chamber-blast", "atTimeS": 0.0, "centerXM": 8.61, "centerYM": 1.92,
+      "energyJ": 1e7, "radiusM": 0.3, "durationS": 0.0005 }
+  ]
+}

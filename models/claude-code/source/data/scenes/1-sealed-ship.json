@@ -1,0 +1,31 @@
+{
+  "id": "sealed-ship",
+  "description": "Sealed ship (12 x 7 m steel shell, 20 cm walls, 5 cm cells) in vacuum, with a block of sand cargo hanging in the cabin. Planetary gravity down the view.",
+  "cellSizeM": 0.05,
+  "widthCells": 320,
+  "heightCells": 192,
+  "slabDepthM": 1.0,
+  "ambientK": 293.15,
+  "edge": "closed",
+  "gravity": { "mode": "down", "strengthMs2": 9.81 },
+  "components": [
+    { "id": 1, "objectId": 1, "tag": "hull" },
+    { "id": 2, "objectId": 1, "tag": "cargo_sand" }
+  ],
+  "shapes": [
+    { "op": "shell", "material": "steel", "component": 1, "x": 2.0, "y": 1.5, "w": 12.0, "h": 7.0, "thicknessM": 0.2 },
+    { "op": "rect", "material": "sand", "component": 2, "x": 5.0, "y": 5.0, "w": 3.0, "h": 1.5 }
+  ],
+  "variants": [
+    {
+      "id": "sealed-ship-zero-g",
+      "description": "The same sealed ship and sand with gravity off (zero-G).",
+      "gravity": { "mode": "none" }
+    },
+    {
+      "id": "sealed-ship-point",
+      "description": "The same sealed ship and sand with gravity toward a point at the cabin centre (8, 5) m: 9.81 m/s^2 at 2 m, softened 0.3 m.",
+      "gravity": { "mode": "point", "x": 8.0, "y": 5.0, "strengthMs2": 9.81, "referenceRadiusM": 2.0, "softeningM": 0.3 }
+    }
+  ]
+}

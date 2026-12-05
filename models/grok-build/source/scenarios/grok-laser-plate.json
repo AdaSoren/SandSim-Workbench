@@ -1,0 +1,28 @@
+{
+  "name": "grok-laser-plate",
+  "description": "A 3 cm wide, 300 MW (per metre depth) laser pulse of 5 ms on the 4 cm plastic plate of laser-plate (the sim's 4c laser setup, three rays).",
+  "harness": "grok-build",
+  "scene": "laser-plate",
+  "durationS": 0.05,
+  "stepDtS": 0.0005,
+  "sampleIntervalS": 0.0005,
+  "snapshotTimesS": [0, 0.002, 0.005, 0.05],
+  "snapshotOverlays": ["material", "temperature", "density", "damage", "chunkDebug"],
+  "ranges": { "temperature": [250, 3000] },
+  "pngScale": 4,
+  "writeEventFrames": true,
+  "events": [
+    {
+      "type": "laser",
+      "name": "pulse",
+      "atTimeS": 0,
+      "originXM": 0.2,
+      "originYM": 0.655,
+      "directionDeg": 0,
+      "powerW": 3e8,
+      "beamWidthM": 0.03,
+      "continuous": false,
+      "pulseDurationS": 0.005
+    }
+  ]
+}

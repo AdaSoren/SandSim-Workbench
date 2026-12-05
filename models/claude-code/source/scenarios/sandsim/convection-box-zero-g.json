@@ -1,0 +1,12 @@
+{
+  "name": "convection-box-zero-g",
+  "description": "2c: the same heated box in zero-G: no plume, heat stays at the heater.",
+  "harness": "sandsim",
+  "scene": "convection-box-zero-g",
+  "durationS": 60,
+  "stepDtS": 0.1,
+  "sampleIntervalS": 1.0,
+  "auditRelativeTolerance": 1e-9,
+  "snapshotTimesS": [0, 10, 30],
+  "snapshotOverlays": ["material", "temperature", "pressure", "speed"]
+}

@@ -1,0 +1,10 @@
+{
+  "name": "ship-sand-down",
+  "description": "1b: sand cargo falls and piles on the floor of the sealed ship under planetary gravity.",
+  "harness": "sandsim",
+  "scene": "sealed-ship",
+  "durationS": 6.0,
+  "stepDtS": 0.1,
+  "snapshotTimesS": [0, 0.5, 1.0, 2.0],
+  "snapshotOverlays": ["material", "componentId", "speed", "chunkDebug"]
+}

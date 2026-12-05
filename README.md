@@ -1,0 +1,91 @@
+# SandSim Workbench
+
+One host for the sand-sim testing tools (ImGui app + headless runner) that loads each
+model entrant as a plugin, so you can switch between them from the UI.
+
+```
+src/SandSim.Harness     shared testing contract (ISimHarness + data types) and the stub sim
+src/SandSim.Workbench   plugin loading, scene catalogue, sim worker thread + snapshots (no UI)
+src/SandSim.App         ImGui tools app (Model and Scene dropdowns, busy indicator)
+src/SandSim.Runner      headless runner: run / list / smoke / example
+src/Sdl3ImGui           SDL3 + ImGui backend (from the starter)
+models/<name>/source    verbatim snapshot of an entrant's repo at the commit in model.json (never edited)
+models/<name>/model.json   how to load it, plus provenance (repo, branch, commit, scored commit)
+models/<name>/plugin    workbench-owned build of the entrant's SandSim.Core as a plugin (+ optional shim/)
+models/ModelPlugin.props   shared plugin build wiring
+scenes/*.json           model-neutral workbench scenes (run on any model)
+scenarios/<model>/      scenario files (events are in metres, so they are per model)
+tests/                  workbench tests (plugin loading, scenes, threading)
+```
+
+## Build and run (.NET 10)
+
+```
+dotnet build SandSim.Workbench.sln
+dotnet run --project src/SandSim.App [-- --model claude-code]
+dotnet run --project src/SandSim.Runner -- list            # models, commits, scenes by source
+dotnet run --project src/SandSim.Runner -- smoke           # load + step every model
+dotnet run --project src/SandSim.Runner -- run scenarios/grok-build/grok-laser-plate.json [--model NAME]
+dotnet test tests/SandSim.Workbench.Tests
+dotnet test models/<name>/source/SandSim.sln               # an entrant's own tests, on its own code
+```
+
+Building the app, runner or tests also builds every `models/*/plugin/*.Plugin.csproj`.
+
+## How models are loaded
+
+- The plugin project compiles the entrant's own `src/SandSim.Core/**/*.cs` from `source/`,
+  minus its copy of the testing contract (the starter's `Harness/*.cs` files and the stub),
+  and links against the shared `SandSim.Harness` instead. The entrant's files are not changed.
+  The contract is additive: Grok Build's extensions (`DebugRectKind.RefinedWindow`,
+  `CellInfo.RefineFactor`) live in the shared copy, and every entrant compiles against it.
+- Each plugin loads into its own collectible `AssemblyLoadContext`. Both entrants use the
+  same assembly and namespace names (`SandSim.Core...`), so they can't share a context. Only
+  `SandSim.Harness` is resolved from the host, so `ISimHarness` is one type everywhere.
+- The adapter is created from `harnessType` in model.json (public parameterless constructor).
+- While a plugin is live, `AppContext.BaseDirectory` points at its plugin folder, so the
+  entrant finds its own `data/` (materials, scenes) the way it does in its own repo. For that
+  reason, only one plugin is live at a time in the app. Switching disposes the old model and
+  unloads its context.
+
+## Adding the next entrant (e.g. Codex)
+
+1. Snapshot their repo at the commit you are scoring:
+   `mkdir -p models/codex/source && git -C <their repo> archive <commit> | tar -x -C models/codex/source`
+2. Copy `models/claude-code/model.json` to `models/codex/model.json` and set `name`,
+   `displayName`, `harnessName` (their `ISimHarness.Name`), `assembly` (e.g. `SandSim.Model.Codex`),
+   `harnessType` (their adapter's full type name), `sourceRepo`, `branch`, `commit`, `scoredCommit`,
+   and `canvasScene` (a mostly-empty scene of theirs for neutral scenes to paint on).
+3. Copy `models/claude-code/plugin/ClaudeCode.Plugin.csproj` to
+   `models/codex/plugin/Codex.Plugin.csproj`. Set `ModelName` and `AssemblyName`, then copy the
+   `PackageReference`s and any special properties from their `src/SandSim.Core/SandSim.Core.csproj`.
+4. `dotnet build SandSim.Workbench.sln`, then `dotnet run --project src/SandSim.Runner -- smoke --model codex`.
+   Add the name to the `InlineData` in `tests/SandSim.Workbench.Tests`.
+5. If their adapter doesn't fit the shared contract (they edited a `Harness/` file), first try an
+   additive change in `src/SandSim.Harness`. If that isn't enough, put an adapter shim in
+   `models/codex/plugin/shim/*.cs` (compiled into the plugin) and point `harnessType` at it.
+   Never edit `source/`. If their core isn't in `src/SandSim.Core`, set `ModelCoreDir` in the csproj.
+
+## Scenes
+
+The Scene dropdown has two groups, split by a separator line:
+
+- **Model scenes**: the entrant's own scenes.
+- **Workbench scenes**: scenes Marie wrote. There are two kinds:
+  - *Any model*: `scenes/*.json`, drawn through `ISimHarness.Paint` onto the model's
+    `canvasScene`. Coordinates are fractions of the grid and materials are name lists with
+    fallbacks. Only the shared contract is used, so there's no gas fill, no components or
+    bonds beyond what the sim does with painted cells, and painted mass is booked as injected.
+  - *This model only*: scenes inside an entrant's code that the workbench wrote, listed in
+    `workbenchScenes` in model.json (Grok Build's `modular-ship`).
+
+## Threading
+
+All model code runs on one dedicated sim thread (`SimSession`). The UI posts requests (load,
+step, paint, launch, switch model), which run in order. It renders from the latest immutable
+`SimSnapshot`: the overlay being viewed plus materials, debug rects, events, audit, metrics,
+the selected cell's InspectCell, and the viewed event frame. The UI never calls model code and
+never waits. While a request or step runs, the Sim panel shows **SIM BUSY** with its elapsed
+time and the queue length. Model code can't be cancelled, so pause, overlay changes and brush
+strokes take effect when the running step returns. Quitting while the sim is busy abandons the
+background thread.

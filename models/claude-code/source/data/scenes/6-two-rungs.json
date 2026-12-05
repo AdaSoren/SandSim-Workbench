@@ -1,0 +1,29 @@
+{
+  "id": "two-rungs",
+  "description": "6a: one scene, two rungs. Base cell 1 cm, 2.56 x 1.28 m, closed, gravity down, vacuum. The left half's chunks are at rung 4 (4 cm cells), the right half's at rung 1. A sand block falls in each half; a hot coarse steel slab (500 K) stands against a cold fine steel slab across the rung boundary.",
+  "cellSizeM": 0.01,
+  "widthCells": 256,
+  "heightCells": 128,
+  "slabDepthM": 1.0,
+  "ambientK": 293.15,
+  "edge": "closed",
+  "gravity": { "mode": "down", "strengthMs2": 9.81 },
+  "chunkRungs": [
+    { "cx": 0, "cy": 0, "rung": 4 },
+    { "cx": 1, "cy": 0, "rung": 4 },
+    { "cx": 0, "cy": 1, "rung": 4 },
+    { "cx": 1, "cy": 1, "rung": 4 }
+  ],
+  "components": [
+    { "id": 1, "objectId": 1, "tag": "coarse_sand" },
+    { "id": 2, "objectId": 2, "tag": "fine_sand" },
+    { "id": 3, "objectId": 3, "tag": "coarse_slab" },
+    { "id": 4, "objectId": 4, "tag": "fine_slab" }
+  ],
+  "shapes": [
+    { "op": "rect", "material": "sand", "component": 1, "x": 0.32, "y": 0.8, "w": 0.32, "h": 0.24 },
+    { "op": "rect", "material": "sand", "component": 2, "x": 1.6, "y": 0.8, "w": 0.32, "h": 0.24 },
+    { "op": "rect", "material": "steel", "component": 3, "x": 1.12, "y": 0.0, "w": 0.16, "h": 0.4, "temperatureK": 500, "anchored": true },
+    { "op": "rect", "material": "steel", "component": 4, "x": 1.28, "y": 0.0, "w": 0.16, "h": 0.4, "anchored": true }
+  ]
+}

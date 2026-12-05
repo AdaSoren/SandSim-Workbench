@@ -1,0 +1,12 @@
+{
+  "name": "habitat-leak",
+  "description": "2c: a 10 cm^2 leak as a steady vent source; cabin pressure decays exponentially.",
+  "harness": "sandsim",
+  "scene": "habitat-leak",
+  "durationS": 600,
+  "stepDtS": 1.0,
+  "sampleIntervalS": 1.0,
+  "auditRelativeTolerance": 1e-9,
+  "snapshotTimesS": [0, 10, 30],
+  "snapshotOverlays": ["material", "temperature", "pressure", "speed"]
+}

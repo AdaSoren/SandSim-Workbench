@@ -1,0 +1,10 @@
+{
+  "name": "ship-sand-point",
+  "description": "1c: the same sand pulled toward a point at the cabin centre.",
+  "harness": "sandsim",
+  "scene": "sealed-ship-point",
+  "durationS": 6.0,
+  "stepDtS": 0.1,
+  "snapshotTimesS": [0, 0.5, 1.0, 2.0],
+  "snapshotOverlays": ["material", "componentId", "speed", "chunkDebug"]
+}

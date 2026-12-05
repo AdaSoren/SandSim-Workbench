@@ -1,0 +1,24 @@
+{
+  "name": "long-ship-blast",
+  "description": "4a: a 4.5 MJ blast under the forward ceiling of the long ship. The event frame grows through the doorway, cracks the old ceiling patch and hands the crack off as a steady vent.",
+  "harness": "sandsim",
+  "scene": "long-ship",
+  "durationS": 20,
+  "stepDtS": 0.01,
+  "sampleIntervalS": 0.1,
+  "auditRelativeTolerance": 1e-9,
+  "snapshotTimesS": [0.5, 0.6, 0.8, 2.0, 20.0],
+  "snapshotOverlays": ["material", "pressure", "temperature", "damage", "chunkDebug"],
+  "events": [
+    {
+      "type": "blast",
+      "name": "charge",
+      "atTimeS": 0.5,
+      "centerXM": 6.25,
+      "centerYM": 6.3,
+      "energyJ": 4500000,
+      "radiusM": 0.8,
+      "durationS": 0.005
+    }
+  ]
+}

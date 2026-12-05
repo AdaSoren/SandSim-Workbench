@@ -1,0 +1,10 @@
+{
+  "name": "ship-sand-zero-g",
+  "description": "1c: the same sand with gravity off floats in place.",
+  "harness": "sandsim",
+  "scene": "sealed-ship-zero-g",
+  "durationS": 6.0,
+  "stepDtS": 0.1,
+  "snapshotTimesS": [0, 0.5, 1.0, 2.0],
+  "snapshotOverlays": ["material", "componentId", "speed", "chunkDebug"]
+}

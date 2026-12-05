@@ -1,0 +1,73 @@
+{
+  "name": "ship-cargo-straps",
+  "description": "Cargo hold of the modular ship (vacuum, zero-G, 2 cm cells). The 0.72 m composite crate is held by two 8 cm nylon straps (floor, ceiling); the steel crate is a control with a floor strap and a side strap. t=0: a 6 cm steel slug at 500 m/s along the hold at ceiling-strap height. t=0.1: another along the floor under the crate, through the floor strap. t=0.2: a third strikes the freed crate's forward face to give it momentum, to see whether it drifts.",
+  "harness": "grok-build",
+  "scene": "modular-ship",
+  "durationS": 0.6,
+  "stepDtS": 0.002,
+  "sampleIntervalS": 0.005,
+  "snapshotTimesS": [
+    0,
+    0.001,
+    0.05,
+    0.12,
+    0.25,
+    0.4,
+    0.6
+  ],
+  "snapshotOverlays": [
+    "material",
+    "componentId",
+    "damage",
+    "chunkDebug"
+  ],
+  "pngScale": 2,
+  "writeEventFrames": true,
+  "events": [
+    {
+      "type": "projectile",
+      "name": "ceiling-strap-slug",
+      "atTimeS": 0.0,
+      "shape": "rectangle",
+      "lengthM": 0.06,
+      "widthM": 0.06,
+      "material": "steel",
+      "speedMs": 500,
+      "directionDeg": 0,
+      "start": "distanceBeforeTarget",
+      "targetXM": 3.37,
+      "targetYM": 2.43,
+      "startDistanceM": 0.25
+    },
+    {
+      "type": "projectile",
+      "name": "floor-strap-slug",
+      "atTimeS": 0.1,
+      "shape": "rectangle",
+      "lengthM": 0.06,
+      "widthM": 0.06,
+      "material": "steel",
+      "speedMs": 500,
+      "directionDeg": 0,
+      "start": "distanceBeforeTarget",
+      "targetXM": 3.37,
+      "targetYM": 0.77,
+      "startDistanceM": 0.25
+    },
+    {
+      "type": "projectile",
+      "name": "push-slug",
+      "atTimeS": 0.2,
+      "shape": "rectangle",
+      "lengthM": 0.06,
+      "widthM": 0.06,
+      "material": "steel",
+      "speedMs": 500,
+      "directionDeg": 0,
+      "start": "distanceBeforeTarget",
+      "targetXM": 3.0,
+      "targetYM": 1.23,
+      "startDistanceM": 0.3
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "name": "grok-build",
+  "displayName": "Grok Build",
+  "harnessName": "grok-build",
+  "assembly": "SandSim.Model.GrokBuild",
+  "harnessType": "SandSim.Core.Harness.GrokBuild.GrokBuildHarness",
+  "sourceRepo": "/workspace/sand-sim-runs/grok-build",
+  "branch": "tools/grok-build",
+  "commit": "27363a0fb2535c318c14eadce28d687a5f1916db",
+  "scoredCommit": "d16ee0e78b3c99ec8ae083fe0711f3867caea065",
+  "canvasScene": "bullet-plate",
+  "workbenchScenes": [
+    "modular-ship"
+  ],
+  "notes": "Snapshot is the scored run (d16ee0e) plus Marie's post-run commit 27363a0 (modular-ship scene, 8 materials, ship scenarios). modular-ship is Marie's but is built with Grok Build's own scene API, so it is listed under Workbench scenes for this model only."
+}

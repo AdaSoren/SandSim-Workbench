@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <ModelName>claude-code</ModelName>
+    <AssemblyName>SandSim.Model.ClaudeCode</AssemblyName>
+    <RootNamespace>SandSim.Core</RootNamespace>
+    <!-- Mirrors source/src/SandSim.Core/SandSim.Core.csproj: solvers optimised even in Debug. -->
+    <Optimize>true</Optimize>
+  </PropertyGroup>
+  <Import Project="../../ModelPlugin.props" />
+  <ItemGroup>
+    <PackageReference Include="Box2D.NET" Version="3.1.654" />
+  </ItemGroup>
+</Project>

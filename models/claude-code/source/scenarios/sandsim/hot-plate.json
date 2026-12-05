@@ -1,0 +1,13 @@
+{
+  "name": "hot-plate",
+  "description": "2b: radiation cooling of a hot plate in vacuum, and heat soaking through a hull panel.",
+  "harness": "sandsim",
+  "scene": "hot-plate",
+  "durationS": 600.0,
+  "stepDtS": 1.0,
+  "sampleIntervalS": 10.0,
+  "auditRelativeTolerance": 1e-9,
+  "snapshotTimesS": [0, 60, 300],
+  "snapshotOverlays": ["material", "temperature"],
+  "ranges": { "temperature": [250, 1200] }
+}

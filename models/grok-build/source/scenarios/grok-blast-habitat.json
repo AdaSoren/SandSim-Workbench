@@ -1,0 +1,26 @@
+{
+  "name": "grok-blast-habitat",
+  "description": "A 5 MJ blast inside the long-ship habitat near its weakened left window (the sim's 4a setup), then 2 s of slow layer so the leak vents.",
+  "harness": "grok-build",
+  "scene": "long-ship",
+  "durationS": 2.0,
+  "stepDtS": 0.01,
+  "sampleIntervalS": 0.01,
+  "snapshotTimesS": [0, 0.01, 0.05, 0.5, 2.0],
+  "snapshotOverlays": ["material", "temperature", "pressure", "damage", "chunkDebug"],
+  "ranges": { "temperature": [250, 2000], "pressure": [100, 2000000] },
+  "pngScale": 2,
+  "writeEventFrames": true,
+  "events": [
+    {
+      "type": "blast",
+      "name": "blast",
+      "atTimeS": 0,
+      "centerXM": 2.225,
+      "centerYM": 4.975,
+      "energyJ": 5e6,
+      "radiusM": 0.4,
+      "durationS": 0.001
+    }
+  ]
+}

@@ -1,0 +1,39 @@
+<Project>
+  <!--
+    Shared build wiring for a model plugin. A plugin compiles the entrant's own
+    SandSim.Core source from models/<name>/source (a verbatim snapshot at a recorded
+    commit) WITHOUT its copy of the testing contract, and links against the shared
+    SandSim.Harness assembly instead, so the host and every plugin see the same
+    ISimHarness type. The entrant's source files are never edited.
+
+    Set before importing:  ModelName (folder under models/), and AssemblyName.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <NoWarn>$(NoWarn);CS1591;CS8618;CS0162;CS0168;CS0219;CS0414;CS0649;CS0169</NoWarn>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <ModelSourceDir>$(MSBuildThisFileDirectory)$(ModelName)/source/</ModelSourceDir>
+    <ModelCoreDir>$(ModelSourceDir)src/SandSim.Core/</ModelCoreDir>
+    <SharedHarnessExcludes>$(ModelCoreDir)Harness/AuditTracker.cs;$(ModelCoreDir)Harness/EventGeometry.cs;$(ModelCoreDir)Harness/EventSpecs.cs;$(ModelCoreDir)Harness/HarnessCatalog.cs;$(ModelCoreDir)Harness/HarnessTypes.cs;$(ModelCoreDir)Harness/ISimHarness.cs;$(ModelCoreDir)Harness/LauncherDefaults.cs;$(ModelCoreDir)Harness/OverlayColorizer.cs;$(ModelCoreDir)Harness/Scenario.cs;$(ModelCoreDir)Harness/Stub/**</SharedHarnessExcludes>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(ModelCoreDir)**/*.cs" Exclude="$(ModelCoreDir)bin/**;$(ModelCoreDir)obj/**;$(SharedHarnessExcludes)" />
+    <!-- Workbench-owned shims for this model, if any (never inside source/). -->
+    <Compile Include="$(MSBuildProjectDirectory)/shim/**/*.cs" />
+    <!-- The model's data folder (materials, scenes) goes next to the plugin dll as data/. -->
+    <None Include="$(ModelSourceDir)data/**/*" Link="data/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(MSBuildProjectDirectory)/../model.json" Link="model.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Shared contract: compile against it, but never copy it, so the plugin resolves the host's copy. -->
+    <ProjectReference Include="$(MSBuildThisFileDirectory)../src/SandSim.Harness/SandSim.Harness.csproj">
+      <Private>false</Private>
+      <ExcludeAssets>runtime</ExcludeAssets>
+    </ProjectReference>
+  </ItemGroup>
+</Project>

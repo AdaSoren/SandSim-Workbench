@@ -1,0 +1,8 @@
+{
+  "id": "wb-plate",
+  "description": "Workbench (any model): a 2 cm aluminium plate, 40% of the grid tall, standing in vacuum at mid-grid. For bullets and lasers.",
+  "clear": true,
+  "ops": [
+    { "op": "rect", "label": "plate", "x": 0.5, "y": 0.3, "wM": 0.02, "h": 0.4, "material": ["aluminium", "aluminum", "steel", "wall"] }
+  ]
+}

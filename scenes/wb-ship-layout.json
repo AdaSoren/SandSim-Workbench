@@ -1,0 +1,19 @@
+{
+  "id": "wb-ship-layout",
+  "description": "Workbench (any model): paint-only layout of the modular ship: aluminium shell in three bays (cabin with mixed materials, cargo hold with crates and straps, cryo tank) and an engine block. No gas, no bonds/joints, no straps that break, no cryogenic temperatures: geometry only. The full scene is Grok Build's modular-ship.",
+  "clear": true,
+  "ops": [
+    { "op": "shell", "label": "outer shell", "x": 0.05, "y": 0.2, "w": 0.8, "h": 0.6, "thicknessM": 0.04, "material": ["aluminium", "aluminum", "steel", "wall"] },
+    { "op": "rect", "label": "bulkhead 1", "x": 0.31, "y": 0.2, "wM": 0.03, "h": 0.6, "material": ["aluminium", "aluminum", "steel", "wall"] },
+    { "op": "rect", "label": "bulkhead 2", "x": 0.58, "y": 0.2, "wM": 0.03, "h": 0.6, "material": ["aluminium", "aluminum", "steel", "wall"] },
+    { "op": "rect", "label": "cabin console", "x": 0.1, "y": 0.6, "w": 0.08, "h": 0.15, "material": ["composite", "plastic"] },
+    { "op": "rect", "label": "cabin wiring", "x": 0.2, "y": 0.62, "w": 0.05, "hM": 0.02, "material": ["copper", "steel"] },
+    { "op": "rect", "label": "cabin rack", "x": 0.2, "y": 0.3, "w": 0.06, "h": 0.12, "material": ["titanium", "steel", "aluminium"] },
+    { "op": "rect", "label": "crate 1", "x": 0.36, "y": 0.6, "w": 0.08, "h": 0.15, "material": ["plastic", "sand"] },
+    { "op": "rect", "label": "crate 2", "x": 0.47, "y": 0.6, "w": 0.08, "h": 0.15, "material": ["plastic", "sand"] },
+    { "op": "rect", "label": "strap", "x": 0.35, "y": 0.58, "w": 0.21, "hM": 0.01, "material": ["strap", "nylon", "plastic"] },
+    { "op": "shell", "label": "tank wall", "x": 0.63, "y": 0.3, "w": 0.18, "h": 0.4, "thicknessM": 0.02, "material": ["titanium", "steel", "aluminium"] },
+    { "op": "rect", "label": "tank contents", "x": 0.645, "y": 0.45, "w": 0.15, "h": 0.23, "material": ["lox", "water"] },
+    { "op": "rect", "label": "engine block", "x": 0.85, "y": 0.38, "w": 0.06, "h": 0.24, "material": ["niobium", "copper", "steel"] }
+  ]
+}

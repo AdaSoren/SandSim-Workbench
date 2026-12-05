@@ -1,0 +1,11 @@
+{
+  "name": "habitat-quiet",
+  "description": "2a: pressurised habitat left alone; the audit must never see mass change or energy gain.",
+  "harness": "sandsim",
+  "scene": "habitat",
+  "durationS": 10.0,
+  "stepDtS": 0.1,
+  "auditRelativeTolerance": 1e-9,
+  "snapshotTimesS": [0],
+  "snapshotOverlays": ["material", "pressure", "temperature"]
+}

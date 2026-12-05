@@ -1,0 +1,95 @@
+{
+  "id": "habitat",
+  "description": "Pressurised habitat: 12 x 7 m steel shell (20 cm walls, 5 cm cells) holding air at 1 atm and 293 K, with a settled sand floor. Vacuum outside. Planetary gravity.",
+  "cellSizeM": 0.05,
+  "widthCells": 320,
+  "heightCells": 192,
+  "slabDepthM": 1.0,
+  "ambientK": 293.15,
+  "edge": "open",
+  "gravity": {
+    "mode": "down",
+    "strengthMs2": 9.81
+  },
+  "gasBlockSize": 8,
+  "components": [
+    {
+      "id": 1,
+      "objectId": 1,
+      "tag": "hull"
+    },
+    {
+      "id": 2,
+      "objectId": 1,
+      "tag": "floor_sand"
+    }
+  ],
+  "shapes": [
+    {
+      "op": "shell",
+      "material": "steel",
+      "component": 1,
+      "x": 2.0,
+      "y": 1.5,
+      "w": 12.0,
+      "h": 7.0,
+      "thicknessM": 0.2
+    },
+    {
+      "op": "rect",
+      "material": "sand",
+      "component": 2,
+      "x": 2.2,
+      "y": 1.7,
+      "w": 11.6,
+      "h": 0.3
+    }
+  ],
+  "gas": [
+    {
+      "species": "air",
+      "x": 2.0,
+      "y": 1.5,
+      "w": 12.0,
+      "h": 7.0,
+      "pressurePa": 101325,
+      "temperatureK": 293.15
+    }
+  ],
+  "variants": [
+    {
+      "id": "habitat-zero-g",
+      "description": "The same habitat with gravity off.",
+      "gravity": {
+        "mode": "none"
+      }
+    },
+    {
+      "id": "habitat-holed",
+      "description": "The habitat with a 20 cm hole punched through the right-hand hull wall (open edge: escaping air goes to the audited off-scene store).",
+      "extraShapes": [
+        {
+          "op": "rect",
+          "material": "vacuum",
+          "x": 13.75,
+          "y": 5.0,
+          "w": 0.3,
+          "h": 0.2
+        }
+      ]
+    },
+    {
+      "id": "habitat-leak",
+      "description": "The sealed habitat with a small leak represented as a steady vent: 10 cm^2 effective area, Cd 0.6, to space.",
+      "vents": [
+        {
+          "name": "leak",
+          "x": 13.5,
+          "y": 5.0,
+          "areaM2": 0.001,
+          "dischargeCoefficient": 0.6
+        }
+      ]
+    }
+  ]
+}

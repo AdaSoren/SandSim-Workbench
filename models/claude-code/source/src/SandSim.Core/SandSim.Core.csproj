@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>SandSim.Core</RootNamespace>
+    <AssemblyName>SandSim.Core</AssemblyName>
+    <!-- The solvers are numeric kernels: optimise them even in Debug so tests run at a useful speed. -->
+    <Optimize>true</Optimize>
+    <Description>Simulation logic for the 2D falling-sand material sim. No UI or rendering references.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Rigid shards (3b): Box2D.NET by ikpil, a pure C# port of Box2D v3.1. MIT. -->
+    <PackageReference Include="Box2D.NET" Version="3.1.654" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Harness\Stub\stub-materials.example.json" LogicalName="SandSim.Core.Harness.Stub.stub-materials.example.json" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Material table and authored scenes: data, not code. Copied next to every binary that references Core. -->
+    <Content Include="..\..\data\**\*.json" LinkBase="data" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

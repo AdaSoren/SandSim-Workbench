@@ -1,0 +1,21 @@
+{
+  "name": "ship-cryo",
+  "description": "Cryogenic section of the modular ship. t=0: a 4 cm steel slug at 800 m/s fired straight down from the vacuum gap above the LOX tank, through 8 cm foam jacket and the 4 cm aluminium wall into the liquid (the tank ullage is 150 kPa oxygen vapour). t=0.3 s: a 3 GW, 5 ms laser pulse (4 cm beam) fired down onto the LH2 tank from the same gap.",
+  "harness": "grok-build",
+  "scene": "modular-ship",
+  "durationS": 0.6,
+  "stepDtS": 0.002,
+  "sampleIntervalS": 0.005,
+  "snapshotTimesS": [0, 0.01, 0.05, 0.29, 0.31, 0.6],
+  "snapshotOverlays": ["material", "temperature", "pressure", "damage", "chunkDebug"],
+  "ranges": { "temperature": [20, 400], "pressure": [100, 200000] },
+  "pngScale": 2,
+  "writeEventFrames": true,
+  "events": [
+    { "type": "projectile", "name": "slug-into-lox", "atTimeS": 0.0, "shape": "rectangle", "lengthM": 0.04, "widthM": 0.04,
+      "material": "steel", "speedMs": 800, "directionDeg": -90, "start": "distanceBeforeTarget",
+      "targetXM": 6.21, "targetYM": 2.88, "startDistanceM": 0.1 },
+    { "type": "laser", "name": "laser-into-lh2", "atTimeS": 0.3, "originXM": 7.61, "originYM": 3.08, "directionDeg": -90,
+      "powerW": 3e9, "beamWidthM": 0.04, "continuous": false, "pulseDurationS": 0.005 }
+  ]
+}

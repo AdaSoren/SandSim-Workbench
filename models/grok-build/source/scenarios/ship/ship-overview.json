@@ -1,0 +1,15 @@
+{
+  "name": "ship-overview",
+  "description": "No events: the modular ship at rest for 1 s, to show the layout and check that gas, heat and the audit are quiet (except the thruster chamber, which is open to vacuum through its nozzle and blows down).",
+  "harness": "grok-build",
+  "scene": "modular-ship",
+  "durationS": 1.0,
+  "stepDtS": 0.05,
+  "sampleIntervalS": 0.05,
+  "snapshotTimesS": [0, 0.2, 1.0],
+  "snapshotOverlays": ["material", "temperature", "pressure", "componentId"],
+  "ranges": { "temperature": [20, 3400], "pressure": [100, 3000000] },
+  "pngScale": 2,
+  "writeEventFrames": false,
+  "events": []
+}

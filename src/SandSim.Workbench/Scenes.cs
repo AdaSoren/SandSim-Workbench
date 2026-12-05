@@ -1,0 +1,208 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using SandSim.Core.Harness;
+
+namespace SandSim.Workbench;
+
+public enum SceneSource
+{
+    /// <summary>Authored by the entrant, inside its own code or data.</summary>
+    Model,
+    /// <summary>Authored by the workbench (Marie): neutral scene files, or model-specific scenes listed in model.json.</summary>
+    Workbench,
+}
+
+/// <summary>One row of the scene dropdown.</summary>
+public sealed record SceneEntry(string Key, string Id, string Description, SceneSource Source, WorkbenchScene? Neutral)
+{
+    public const string NeutralPrefix = "wb:";
+    public bool IsNeutral => Neutral != null;
+    public string Label => IsNeutral ? $"{Id}  (any model)" : Source == SceneSource.Workbench ? $"{Id}  (this model only)" : Id;
+}
+
+/// <summary>
+/// A model-neutral scene: drawn through ISimHarness.Paint onto a model's blank
+/// "canvas" scene, using material names with fallbacks. Coordinates are fractions
+/// of the canvas grid (0..1, top-left origin), sizes in metres where noted, so the
+/// same file runs on any grid. Saved as scenes/*.json.
+///
+/// Limits (it only uses the shared contract): painted cells are booked by the sim
+/// as injected mass/energy; no gas fill, components, bonds or joints beyond what the
+/// sim does with painted cells; grid size and cell size come from the canvas scene.
+/// </summary>
+public sealed class WorkbenchScene
+{
+    public string Id { get; set; } = "";
+    public string Description { get; set; } = "";
+    /// <summary>Paint every non-vacuum canvas cell back to vacuum first.</summary>
+    public bool Clear { get; set; } = true;
+    public List<SceneOp> Ops { get; set; } = new();
+
+    public static WorkbenchScene Load(string path) =>
+        JsonSerializer.Deserialize<WorkbenchScene>(File.ReadAllText(path), ModelManifest.Json) ?? throw new InvalidDataException(path);
+
+    public static List<WorkbenchScene> LoadFolder(string? dir)
+    {
+        var list = new List<WorkbenchScene>();
+        if (dir == null || !Directory.Exists(dir)) return list;
+        foreach (string f in Directory.GetFiles(dir, "*.json").OrderBy(f => f, StringComparer.Ordinal))
+            list.Add(Load(f));
+        return list;
+    }
+
+    /// <summary>Load the canvas scene and paint this scene onto it. Runs model code: call on the sim thread.</summary>
+    public SceneLoadReport Apply(ISimHarness sim, string canvasSceneId)
+    {
+        var report = new SceneLoadReport { CanvasScene = canvasSceneId };
+        sim.LoadScene(canvasSceneId);
+        var g = sim.Grid;
+        if (Clear)
+        {
+            var mat = new float[g.CellCount];
+            if (sim.ReadOverlay(OverlayKind.Material, mat))
+                for (int i = 0; i < mat.Length; i++)
+                    if (mat[i] != 0) report.CellsPainted += sim.Paint(PaintOp.Vacuum(i % g.Width, i / g.Width, 0));
+        }
+        foreach (var op in Ops)
+            op.Apply(sim, g, report);
+        return report;
+    }
+
+    public static int? MatchMaterial(IReadOnlyList<MaterialInfo> materials, IEnumerable<string> names)
+    {
+        static string Norm(string s) => new string(s.Where(char.IsLetterOrDigit).ToArray()).ToLowerInvariant();
+        foreach (string want in names)
+        {
+            string n = Norm(want);
+            foreach (var m in materials)
+                if (Norm(m.Name) == n) return m.Id;
+        }
+        return null;
+    }
+}
+
+/// <summary>One drawing op. Op: rect | shell | disc | heat.</summary>
+public sealed class SceneOp
+{
+    public string Op { get; set; } = "rect";
+    public string? Label { get; set; }
+    /// <summary>Left / top edge (rect, shell, heat) or centre (disc), as a fraction of the grid.</summary>
+    public double X { get; set; }
+    public double Y { get; set; }
+    public double W { get; set; }
+    public double H { get; set; }
+    /// <summary>Optional width / height in metres; when &gt; 0 they replace W / H (e.g. a plate of fixed thickness).</summary>
+    public double WM { get; set; }
+    public double HM { get; set; }
+    /// <summary>Shell wall thickness, m (at least one cell).</summary>
+    public double ThicknessM { get; set; } = 0.02;
+    /// <summary>Disc radius, m.</summary>
+    public double RadiusM { get; set; } = 0.05;
+    /// <summary>Material names in order of preference; the first one the model has wins.</summary>
+    public List<string> Material { get; set; } = new();
+    /// <summary>Heat op: temperature change, K.</summary>
+    public double DeltaK { get; set; }
+
+    internal void Apply(ISimHarness sim, GridInfo g, SceneLoadReport report)
+    {
+        string what = Label ?? Op;
+        int? matId = null;
+        if (Op != "heat")
+        {
+            matId = WorkbenchScene.MatchMaterial(sim.Materials, Material);
+            if (matId == null)
+            {
+                report.Warnings.Add($"{what}: model has none of [{string.Join(", ", Material)}]; skipped");
+                return;
+            }
+            string got = sim.Materials.First(m => m.Id == matId).Name;
+            if (Material.Count > 0 && !string.Equals(got, Material[0], StringComparison.OrdinalIgnoreCase))
+                report.Substitutions.Add($"{what}: {Material[0]} -> {got}");
+        }
+
+        int x0 = (int)Math.Round(X * g.Width), y0 = (int)Math.Round(Y * g.Height);
+        int x1 = WM > 0 ? x0 + Math.Max(1, (int)Math.Round(WM / g.CellSizeM)) : (int)Math.Round((X + W) * g.Width);
+        int y1 = HM > 0 ? y0 + Math.Max(1, (int)Math.Round(HM / g.CellSizeM)) : (int)Math.Round((Y + H) * g.Height);
+        int t = Math.Max(1, (int)Math.Round(ThicknessM / g.CellSizeM));
+        Func<int, int, bool> inside = Op switch
+        {
+            "rect" or "heat" => (x, y) => true,
+            "shell" => (x, y) => x < x0 + t || x >= x1 - t || y < y0 + t || y >= y1 - t,
+            "disc" => DiscTest(g, out x0, out y0, out x1, out y1),
+            _ => throw new InvalidDataException($"unknown scene op '{Op}'"),
+        };
+        x0 = Math.Clamp(x0, 0, g.Width); x1 = Math.Clamp(x1, 0, g.Width);
+        y0 = Math.Clamp(y0, 0, g.Height); y1 = Math.Clamp(y1, 0, g.Height);
+        for (int y = y0; y < y1; y++)
+            for (int x = x0; x < x1; x++)
+            {
+                if (!inside(x, y)) continue;
+                report.CellsPainted += Op == "heat"
+                    ? sim.Paint(PaintOp.Heat(x, y, 0, DeltaK))
+                    : sim.Paint(PaintOp.Material(x, y, 0, matId!.Value));
+            }
+    }
+
+    private Func<int, int, bool> DiscTest(GridInfo g, out int x0, out int y0, out int x1, out int y1)
+    {
+        double cx = X * g.Width, cy = Y * g.Height, r = Math.Max(0.5, RadiusM / g.CellSizeM);
+        x0 = (int)Math.Floor(cx - r); x1 = (int)Math.Ceiling(cx + r) + 1;
+        y0 = (int)Math.Floor(cy - r); y1 = (int)Math.Ceiling(cy + r) + 1;
+        return (x, y) => (x + 0.5 - cx) * (x + 0.5 - cx) + (y + 0.5 - cy) * (y + 0.5 - cy) <= r * r;
+    }
+}
+
+public sealed class SceneLoadReport
+{
+    public string? CanvasScene { get; set; }
+    public int CellsPainted { get; set; }
+    public List<string> Warnings { get; } = new();
+    public List<string> Substitutions { get; } = new();
+
+    public override string ToString()
+    {
+        var parts = new List<string>();
+        if (CanvasScene != null) parts.Add($"painted {CellsPainted} cells on canvas '{CanvasScene}'");
+        if (Substitutions.Count > 0) parts.Add("substituted: " + string.Join("; ", Substitutions));
+        if (Warnings.Count > 0) parts.Add("warnings: " + string.Join("; ", Warnings));
+        return string.Join(". ", parts);
+    }
+}
+
+/// <summary>Builds the grouped scene list for a model and loads entries from it.</summary>
+public static class SceneCatalog
+{
+    public static List<SceneEntry> Build(ISimHarness sim, ModelEntry model, IReadOnlyList<WorkbenchScene> neutral)
+    {
+        var wbIds = new HashSet<string>(model.WorkbenchSceneIds, StringComparer.Ordinal);
+        var list = new List<SceneEntry>();
+        foreach (var s in sim.Scenes)
+            if (!wbIds.Contains(s.Id))
+                list.Add(new SceneEntry(s.Id, s.Id, s.Description, SceneSource.Model, null));
+        foreach (var s in sim.Scenes)
+            if (wbIds.Contains(s.Id))
+                list.Add(new SceneEntry(s.Id, s.Id, s.Description, SceneSource.Workbench, null));
+        if (model.CanvasScene != null && sim.Scenes.Any(s => s.Id == model.CanvasScene))
+            foreach (var n in neutral)
+                list.Add(new SceneEntry(SceneEntry.NeutralPrefix + n.Id, n.Id, n.Description, SceneSource.Workbench, n));
+        return list;
+    }
+
+    /// <summary>Find an entry by key, or by bare id (scenario files name scenes by id).</summary>
+    public static SceneEntry? Find(IReadOnlyList<SceneEntry> scenes, string keyOrId) =>
+        scenes.FirstOrDefault(s => s.Key == keyOrId) ?? scenes.FirstOrDefault(s => s.Id == keyOrId);
+
+    /// <summary>Load a scene entry. Runs model code: call on the sim thread.</summary>
+    public static SceneLoadReport? Load(ISimHarness sim, ModelEntry model, SceneEntry entry)
+    {
+        if (entry.Neutral == null)
+        {
+            sim.LoadScene(entry.Id);
+            return null;
+        }
+        return entry.Neutral.Apply(sim, model.CanvasScene ?? throw new InvalidOperationException($"{model.Name} has no canvasScene"));
+    }
+}

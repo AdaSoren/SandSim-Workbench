@@ -1,0 +1,28 @@
+{
+  "id": "long-ship",
+  "description": "4a: a 44 m x 5.5 m steel ship (20 cm hull, 5 cm cells) in space, air at 1 atm. A bulkhead with a 2 m doorway at x = 18 m and a sealed bulkhead at x = 34 m (aft compartment). An old crack in the forward ceiling at x = 6.25 m: a 15 x 15 cm pit through the inner 15 cm of the hull, open to the cabin, bridged on the outside by the 5 cm hull skin with a 5 cm plastic patch in its middle. Zero-G, vacuum outside, open edges.",
+  "cellSizeM": 0.05,
+  "widthCells": 960,
+  "heightCells": 192,
+  "slabDepthM": 1.0,
+  "ambientK": 293.15,
+  "edge": "open",
+  "gravity": { "mode": "none" },
+  "gasBlockSize": 8,
+  "components": [
+    { "id": 1, "objectId": 1, "tag": "hull" },
+    { "id": 2, "objectId": 1, "tag": "ceiling_seam" },
+    { "id": 3, "objectId": 1, "tag": "bulkheads" }
+  ],
+  "shapes": [
+    { "op": "shell", "material": "steel", "component": 1, "x": 2.0, "y": 2.0, "w": 44.0, "h": 5.5, "thicknessM": 0.2 },
+    { "op": "rect", "material": "steel", "component": 3, "x": 18.0, "y": 2.0, "w": 0.2, "h": 5.5 },
+    { "op": "rect", "material": "vacuum", "x": 18.0, "y": 2.2, "w": 0.2, "h": 2.0 },
+    { "op": "rect", "material": "steel", "component": 3, "x": 34.0, "y": 2.0, "w": 0.2, "h": 5.5 },
+    { "op": "rect", "material": "plastic", "component": 2, "x": 6.25, "y": 7.45, "w": 0.05, "h": 0.05 },
+    { "op": "rect", "material": "vacuum", "x": 6.2, "y": 7.3, "w": 0.15, "h": 0.15 }
+  ],
+  "gas": [
+    { "species": "air", "x": 2.0, "y": 2.0, "w": 44.0, "h": 5.5, "pressurePa": 101325, "temperatureK": 293.15 }
+  ]
+}

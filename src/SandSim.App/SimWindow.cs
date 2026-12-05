@@ -1,0 +1,518 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using System.Numerics;
+using System.Threading.Tasks;
+using ImGuiNET;
+using SandSim.Workbench;
+using Sdl3ImGui;
+using SDL3;
+
+namespace SandSim.App;
+
+// Inside the namespace on purpose: these names win over same-named types a sim adds to SandSim.Core.
+using SandSim.Core.Harness;
+
+/// <summary>
+/// Host window and testing tools. Everything here drives the sim only through
+/// <see cref="ISimHarness"/>, so it works with any sim that has an adapter.
+/// Simulation logic belongs in <c>SandSim.Core</c>.
+/// </summary>
+public sealed partial class SimWindow : SDL3Window
+{
+    private enum Tool { Inspect, Brush, Aim }
+
+    private static readonly OverlayKind[] AllOverlays = (OverlayKind[])Enum.GetValues(typeof(OverlayKind));
+
+    private SimFramebuffer _framebuffer;
+    private readonly ViewportTexture _viewport;
+    private readonly SimSession _session;
+    private readonly AuditTracker _audit = new() { Capacity = 4000 };
+    private readonly List<AuditTotals> _auditDrain = new();
+    private int _auditCursor;
+    private readonly List<DebugRect> _rects = new();
+    private float[] _field = Array.Empty<float>();
+    private readonly Stopwatch _wall = Stopwatch.StartNew();
+
+    /// <summary>Latest snapshot from the sim thread; refreshed once per frame. All reads go through it.</summary>
+    private SimSnapshot _sim = SimSnapshot.Empty;
+    private int _seenGeneration = -1;
+    private string? _sceneKey;           // selection in the scene combo
+    private string _status = "";
+    private Task<(bool Ok, int Id, string? Error)>? _pendingLaunch;
+
+    // Run controls (applied to the session).
+    private bool _playing { get => _session.Playing; set => _session.Playing = value; }
+    private double _simSpeed = 0.1;      // sim seconds per wall second
+    private double _stepDt;              // outer dt per Step call
+    private double _wallAtLoad;
+
+    // View.
+    private OverlayKind _overlay = OverlayKind.Material;
+    private bool _autoRange;
+    private bool _useLog;
+    private double _rangeMin, _rangeMax;
+    private bool _showChunks, _showDirty, _showFrames = true;
+    private int _viewEventId;            // 0 = live
+    private EventFrameWhich _viewWhich = EventFrameWhich.First;
+
+    // Tools.
+    private Tool _tool = Tool.Inspect;
+    private (int X, int Y)? _selectedCell;
+    private (int X, int Y)? _hoverCell;
+    private (int X, int Y)? _lastBrushCell;
+
+    public SimWindow(string? initialModel = null)
+        : base("SandSim Workbench", 1600, 960)
+    {
+        var catalog = ModelCatalog.Discover();
+        string? root = WorkbenchPaths.FindRepoRoot();
+        var neutral = WorkbenchScene.LoadFolder(root != null ? System.IO.Path.Combine(root, "scenes") : null);
+        if (root != null) _scenarioPath = System.IO.Path.Combine(root, "scenarios", "stub", "stub-bullet-hull.json");
+        _session = new SimSession(catalog, neutral) { SimSpeed = _simSpeed };
+        var first = catalog.Find(initialModel) ?? catalog.Entries.FirstOrDefault(e => !e.IsBuiltIn && e.Problem == null) ?? catalog.Entries[0];
+        _session.SwitchModel(first, keepScene: false);
+        _framebuffer = new SimFramebuffer(1, 1);
+        _viewport = new ViewportTexture(Renderer);
+        ResetRangeToDefault();
+    }
+
+    public override void Update()
+    {
+        _sim = _session.Snapshot;
+        if (_sim.LoadGeneration != _seenGeneration)
+        {
+            _seenGeneration = _sim.LoadGeneration;
+            AfterSceneLoaded();
+        }
+        _auditDrain.Clear();
+        _session.DrainAudit(ref _auditCursor, _auditDrain);
+        foreach (var a in _auditDrain) _audit.Record(a);
+
+        if (_pendingLaunch is { IsCompleted: true } t)
+        {
+            _pendingLaunch = null;
+            if (t.IsCompletedSuccessfully)
+            {
+                var (ok, id, err) = t.Result;
+                _launchFailed = !ok;
+                _launchMessage = ok ? $"Launched as event {id}." : "Sim refused: " + (string.IsNullOrWhiteSpace(err) ? "(no reason given)" : err);
+            }
+            else
+            {
+                _launchFailed = true;
+                _launchMessage = "Launch failed: " + t.Exception?.GetBaseException().Message;
+            }
+        }
+        _session.SimSpeed = _simSpeed;
+        _session.StepDt = _stepDt;
+        _session.Overlay = _overlay == OverlayKind.ChunkDebug ? OverlayKind.ChunkDebug : _overlay;
+        _session.ViewFrame = _viewEventId > 0 ? (_viewEventId, _viewWhich) : null;
+        if (_session.SelectedCell != _selectedCell) _session.SelectedCell = _selectedCell;
+    }
+
+    public override void Render()
+    {
+        RenderFramebuffer();
+        _viewport.BlitToWindow(Width, Height);
+        HandleViewportMouse();
+        DrawViewportOverlays();
+        DrawControlPanel();
+        DrawOverlayPanel();
+        DrawInspectPanel();
+        DrawLauncherPanel();
+        DrawEventsPanel();
+        DrawAuditPanel();
+    }
+
+    public override void HandleEvent(SDL.Event ev)
+    {
+        if (ImGui.GetIO().WantCaptureKeyboard)
+            return;
+        if ((SDL.EventType)ev.Type != SDL.EventType.KeyDown || ev.Key.Repeat)
+            return;
+        if (ev.Key.Key == SDL.Keycode.Space)
+            _playing = !_playing;
+        else if (ev.Key.Key == SDL.Keycode.Period)
+            StepSim(1);
+    }
+
+    public override void Dispose()
+    {
+        _viewport.Dispose();
+        _session.Dispose();
+        base.Dispose();
+    }
+
+    // ------------------------------------------------------------ sim control
+
+    /// <summary>Queue steps on the sim thread (through the scenario if one is armed). Never waits.</summary>
+    private void StepSim(int count)
+    {
+        _playing = false;
+        _session.Step(_stepDt, count);
+    }
+
+    private void SwitchModel(ModelEntry entry)
+    {
+        _session.SwitchModel(entry, keepScene: true);
+    }
+
+    private void LoadScene(string key)
+    {
+        _sceneKey = key;
+        _session.LoadScene(key);
+    }
+
+    private void LoadScenarioFile(string path)
+    {
+        try
+        {
+            var sc = Scenario.Load(path);
+            _session.LoadScenario(sc);
+            _status = $"Scenario '{sc.Name}' queued.";
+        }
+        catch (Exception e)
+        {
+            _status = "Scenario load failed: " + e.Message;
+        }
+    }
+
+    /// <summary>Runs on the UI thread when a new model or scene shows up in a snapshot.</summary>
+    private void AfterSceneLoaded()
+    {
+        var g = _sim.Grid;
+        if (g.Width > 0 && g.Height > 0 && (_framebuffer.Width != g.Width || _framebuffer.Height != g.Height))
+            _framebuffer = new SimFramebuffer(g.Width, g.Height);
+        _field = new float[Math.Max(1, g.CellCount)];
+        _stepDt = _sim.SuggestedDt > 0 ? _sim.SuggestedDt : 0.01;
+        _audit.Reset();
+        _auditCursor = 0;
+        _viewEventId = 0;
+        _selectedCell = null;
+        _sceneKey = _sim.CurrentSceneKey;
+        _wallAtLoad = _wall.Elapsed.TotalSeconds;
+        if (!IsOverlayAvailable(_overlay))
+            _overlay = OverlayKind.Material;
+        ResetLauncherForScene();
+    }
+
+    private bool IsOverlayAvailable(OverlayKind k)
+    {
+        foreach (var o in _sim.SupportedOverlays)
+            if (o == k) return true;
+        return false;
+    }
+
+    // ------------------------------------------------------------- rendering
+
+    private FrameSnapshot? ViewedFrame =>
+        _viewEventId > 0 && _sim.ViewedFrameKey is { } k && k.Id == _viewEventId && k.Which == _viewWhich ? _sim.ViewedFrame : null;
+
+    private void RenderFramebuffer()
+    {
+        var g = _sim.Grid;
+        if (g.CellCount <= 0)
+            return;
+        if (_field.Length != g.CellCount || _framebuffer.Width != g.Width || _framebuffer.Height != g.Height)
+            return; // a new grid arrived this frame; AfterSceneLoaded resizes on the next Update
+        bool ok;
+        var frame = ViewedFrame;
+        if (frame != null)
+        {
+            var src = _overlay == OverlayKind.ChunkDebug ? OverlayKind.Material : _overlay;
+            ok = frame.Overlays.TryGetValue(src, out var data) && data.Length >= g.CellCount;
+            if (ok) data.AsSpan(0, g.CellCount).CopyTo(_field);
+        }
+        else
+        {
+            ok = _sim.Field != null && _sim.FieldKind == _overlay && _sim.Field.Length >= g.CellCount;
+            if (ok) _sim.Field!.AsSpan(0, g.CellCount).CopyTo(_field);
+        }
+        if (!ok)
+        {
+            Array.Fill(_field, float.NaN);
+        }
+        if (_autoRange && !OverlayColorizer.IsCategorical(_overlay))
+        {
+            double mn = double.MaxValue, mx = double.MinValue;
+            foreach (float v in _field)
+            {
+                if (!float.IsFinite(v)) continue;
+                mn = Math.Min(mn, v); mx = Math.Max(mx, v);
+            }
+            if (mn <= mx) { _rangeMin = mn; _rangeMax = mx > mn ? mx : mn + 1; }
+        }
+        OverlayColorizer.Render(_overlay, _field.AsSpan(0, g.CellCount), _sim.Materials, _rangeMin, _rangeMax, _useLog, _framebuffer.Pixels);
+        _viewport.Upload(_framebuffer);
+    }
+
+    private Vector4 Dest => _viewport.LastDestRect;
+
+    private Vector2 CellToScreen(double cx, double cy)
+    {
+        var d = Dest;
+        var g = _sim.Grid;
+        return new Vector2(d.X + (float)(cx / g.Width) * d.Z, d.Y + (float)(cy / g.Height) * d.W);
+    }
+
+    private Vector2 WorldToScreen(double wx, double wy)
+    {
+        var (cx, cy) = _sim.Grid.WorldToCell(wx, wy);
+        return CellToScreen(cx, cy);
+    }
+
+    private (double X, double Y) ScreenToWorld(Vector2 p)
+    {
+        var d = Dest;
+        var g = _sim.Grid;
+        double cx = (p.X - d.X) / d.Z * g.Width, cy = (p.Y - d.Y) / d.W * g.Height;
+        return (g.OriginXM + cx * g.CellSizeM, g.OriginYM + (g.Height - cy) * g.CellSizeM);
+    }
+
+    private (int X, int Y)? ScreenToCell(Vector2 p)
+    {
+        var d = Dest;
+        if (d.Z <= 0 || d.W <= 0) return null;
+        var g = _sim.Grid;
+        int cx = (int)Math.Floor((p.X - d.X) / d.Z * g.Width), cy = (int)Math.Floor((p.Y - d.Y) / d.W * g.Height);
+        return cx >= 0 && cy >= 0 && cx < g.Width && cy < g.Height ? (cx, cy) : null;
+    }
+
+    private void HandleViewportMouse()
+    {
+        var io = ImGui.GetIO();
+        _hoverCell = null;
+        if (io.WantCaptureMouse)
+            return;
+        var mouse = ImGui.GetMousePos();
+        _hoverCell = ScreenToCell(mouse);
+
+        if (_hoverCell is { } hc)
+        {
+            ImGui.BeginTooltip();
+            ImGui.Text($"cell ({hc.X}, {hc.Y})  {FormatOverlayValue(hc.X, hc.Y)}");
+            ImGui.EndTooltip();
+        }
+
+        switch (_tool)
+        {
+            case Tool.Inspect:
+                if (ImGui.IsMouseClicked(ImGuiMouseButton.Left) && _hoverCell != null)
+                    _selectedCell = _hoverCell;
+                break;
+            case Tool.Brush:
+                if (_hoverCell is { } c && ViewedFrame == null && (ImGui.IsMouseDown(ImGuiMouseButton.Left) || ImGui.IsMouseClicked(ImGuiMouseButton.Left)))
+                {
+                    // One queued paint per cell crossed, so a drag doesn't pile up hundreds of requests behind a busy sim.
+                    if (_lastBrushCell != c || ImGui.IsMouseClicked(ImGuiMouseButton.Left)) ApplyBrush(c.X, c.Y);
+                    _lastBrushCell = c;
+                }
+                else _lastBrushCell = null;
+                break;
+            case Tool.Aim:
+                if (ImGui.IsMouseClicked(ImGuiMouseButton.Left))
+                    AimPrimary(ScreenToWorld(mouse));
+                else if (ImGui.IsMouseClicked(ImGuiMouseButton.Right))
+                    AimSecondary(ScreenToWorld(mouse));
+                break;
+        }
+    }
+
+    private string FormatOverlayValue(int x, int y)
+    {
+        var g = _sim.Grid;
+        int i = y * g.Width + x;
+        if (i < 0 || i >= _field.Length) return "";
+        float v = _field[i];
+        return _overlay switch
+        {
+            OverlayKind.Material or OverlayKind.ChunkDebug => $"material {MaterialName((int)v)}",
+            OverlayKind.ComponentId => $"component {(int)v}",
+            _ => float.IsNaN(v) ? $"{_overlay}: n/a" : $"{_overlay}: {v:G5} {_sim.DescribeOverlay(_overlay).Units}",
+        };
+    }
+
+    private string MaterialName(int id)
+    {
+        foreach (var m in _sim.Materials)
+            if (m.Id == id) return $"{m.Name} ({id})";
+        return id.ToString();
+    }
+
+    private void DrawViewportOverlays()
+    {
+        var dl = ImGui.GetBackgroundDrawList();
+        var d = Dest;
+        if (d.Z <= 0) return;
+        dl.AddRect(new Vector2(d.X, d.Y), new Vector2(d.X + d.Z, d.Y + d.W), Col(90, 90, 110));
+
+        _rects.Clear();
+        var frame = ViewedFrame;
+        if (frame != null) _rects.AddRange(frame.Rects);
+        else _rects.AddRange(_sim.Rects);
+        bool debugView = _overlay == OverlayKind.ChunkDebug;
+        foreach (var r in _rects)
+        {
+            bool show = r.Kind switch
+            {
+                DebugRectKind.ChunkAwake or DebugRectKind.ChunkSleeping => _showChunks || debugView,
+                DebugRectKind.DirtyRect => _showDirty || debugView,
+                DebugRectKind.EventFrame or DebugRectKind.RefinedWindow => _showFrames || debugView,
+                _ => false,
+            };
+            if (!show) continue;
+            var (cr, cg, cb) = OverlayColorizer.RectColor(r.Kind);
+            var a = CellToScreen(r.X, r.Y);
+            var b = CellToScreen(r.X + r.W, r.Y + r.H);
+            dl.AddRect(a, b, Col(cr, cg, cb), 0, ImDrawFlags.None, r.Kind == DebugRectKind.EventFrame ? 2f : 1f);
+            if (r.Kind == DebugRectKind.EventFrame)
+                dl.AddText(a + new Vector2(3, 2), Col(cr, cg, cb), $"event {r.Id}");
+        }
+
+        if (_selectedCell is { } s)
+            dl.AddRect(CellToScreen(s.X, s.Y), CellToScreen(s.X + 1, s.Y + 1), Col(255, 255, 255), 0, ImDrawFlags.None, 2f);
+
+        if (_tool == Tool.Brush && _hoverCell is { } h)
+        {
+            var c = CellToScreen(h.X + 0.5, h.Y + 0.5);
+            float rad = (_brushRadius + 0.5f) * d.Z / _sim.Grid.Width;
+            dl.AddCircle(c, Math.Max(rad, 2f), Col(255, 255, 255, 180), 32, 1.5f);
+        }
+
+        if (_showPreview)
+            DrawLaunchPreview(dl);
+
+        string label = frame != null
+            ? $"VIEWING event {_viewEventId} {_viewWhich.ToString().ToUpperInvariant()} frame at t = {frame.SimTime:G6} s"
+            : $"LIVE  t = {_sim.SimTime:G6} s";
+        dl.AddText(new Vector2(d.X + 6, d.Y + 4), frame != null ? Col(255, 120, 220) : Col(220, 220, 220), label);
+    }
+
+    private static uint Col(int r, int g, int b, int a = 255) =>
+        ImGui.GetColorU32(new Vector4(r / 255f, g / 255f, b / 255f, a / 255f));
+
+    // ----------------------------------------------------------- run panel
+
+    private void DrawControlPanel()
+    {
+        ImGui.SetNextWindowPos(new Vector2(10, 10), ImGuiCond.FirstUseEver);
+        ImGui.SetNextWindowSize(new Vector2(380, 400), ImGuiCond.FirstUseEver);
+        if (!ImGui.Begin("Sim"))
+        {
+            ImGui.End();
+            return;
+        }
+
+        DrawBusyIndicator();
+        DrawModelCombo();
+        DrawSceneCombo();
+
+        ImGui.InputText("Scenario", ref _scenarioPath, 512);
+        if (ImGui.Button("Load scenario")) LoadScenarioFile(_scenarioPath);
+        if (_sim.ScenarioName != null)
+        {
+            ImGui.SameLine();
+            ImGui.Text($"{_sim.ScenarioName}: {(_sim.ScenarioFinished ? "done" : $"to {_sim.ScenarioDurationS:G4} s")}");
+        }
+
+        ImGui.Separator();
+        if (ImGui.Button(_playing ? "Pause" : "Play")) _playing = !_playing;
+        if (ImGui.IsItemHovered() && _session.Busy != null) ImGui.SetTooltip("Pause takes effect when the running step returns.");
+        ImGui.SameLine();
+        if (ImGui.Button("Step")) StepSim(1);
+        ImGui.SameLine();
+        if (ImGui.Button("Step x10")) StepSim(10);
+
+        ImGui.InputDouble("Step dt (s)", ref _stepDt, 0, 0, "%.6g");
+        if (_stepDt <= 0) _stepDt = 1e-6;
+        ImGui.SameLine();
+        if (ImGui.SmallButton("sim")) _stepDt = _sim.SuggestedDt;
+        float logSpeed = (float)Math.Log10(_simSpeed);
+        if (ImGui.SliderFloat("Speed (log10 sim s / wall s)", ref logSpeed, -7f, 3f, "%.2f"))
+            _simSpeed = Math.Pow(10, logSpeed);
+        ImGui.Text($"= {_simSpeed:G3} sim s per wall s");
+
+        ImGui.Separator();
+        ImGui.Text($"Sim time:  {_sim.SimTime:G8} s");
+        ImGui.Text($"Wall time: {_wall.Elapsed.TotalSeconds - _wallAtLoad:F1} s since load");
+        ImGui.Text($"Last step: {_sim.LastStep.SubSteps} sub-steps, min dt {_sim.LastStep.MinDtS:G4} s, {_sim.LastStepWallS * 1000:F0} ms wall");
+        ImGui.Text($"Grid: {_sim.Grid.Width} x {_sim.Grid.Height} cells @ {_sim.Grid.CellSizeM:G4} m");
+        if (_sim.Status.Length > 0) ImGui.TextWrapped(_sim.Status);
+        if (_status.Length > 0) ImGui.TextWrapped(_status);
+        ImGui.TextDisabled("Space: play/pause    .: step");
+        ImGui.End();
+    }
+
+    private void DrawBusyIndicator()
+    {
+        var busy = _session.Busy;
+        int pending = _session.PendingRequests;
+        if (busy is { } b && b.Elapsed.TotalSeconds >= 0.25)
+        {
+            float pulse = 0.6f + 0.4f * (float)Math.Abs(Math.Sin(_wall.Elapsed.TotalSeconds * 3));
+            ImGui.TextColored(new Vector4(1f, 0.75f * pulse, 0.2f, 1f), $"SIM BUSY {b.Elapsed.TotalSeconds:F1} s: {b.Label}");
+            if (pending > 0) ImGui.TextColored(new Vector4(1f, 0.75f, 0.3f, 1f), $"{pending} request(s) queued behind it.");
+            ImGui.TextDisabled("Model code can't be cancelled; it finishes, then queued requests run.");
+            ImGui.TextDisabled("The view shows the last snapshot until then.");
+            ImGui.Separator();
+        }
+        else if (pending > 0)
+        {
+            ImGui.TextDisabled($"{pending} request(s) queued.");
+        }
+    }
+
+    private void DrawModelCombo()
+    {
+        var current = _sim.Model;
+        string preview = current == null ? "(none loaded)" : current.DisplayName + (current.ShortCommit != null ? $" @ {current.ShortCommit}" : "");
+        if (ImGui.BeginCombo("Model", preview))
+        {
+            foreach (var e in _session.Catalog.Entries)
+            {
+                string label = e.DisplayName + (e.ShortCommit != null ? $"  @ {e.ShortCommit}" : "") + (e.Problem != null ? "  (not built)" : "");
+                if (e.Problem != null) ImGui.BeginDisabled();
+                if (ImGui.Selectable(label + "##model" + e.Name, current == e) && current != e)
+                    SwitchModel(e);
+                if (e.Problem != null) ImGui.EndDisabled();
+                if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                    ImGui.SetTooltip(e.Problem ?? e.Manifest?.Notes ?? "Built-in stub harness: drives the tools, no physics.");
+            }
+            ImGui.EndCombo();
+        }
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Switching reloads the current scene in the new model when it has one with the same id (workbench scenes always).");
+    }
+
+    private void DrawSceneCombo()
+    {
+        var scenes = _sim.Scenes;
+        if (scenes.Count == 0) return;
+        _sceneKey ??= _sim.CurrentSceneKey;
+        SceneEntry? sel = null;
+        foreach (var s in scenes) if (s.Key == _sceneKey) sel = s;
+        if (ImGui.BeginCombo("Scene", sel?.Label ?? "(pick a scene)", ImGuiComboFlags.HeightLarge))
+        {
+            foreach (var group in new[] { SceneSource.Model, SceneSource.Workbench })
+            {
+                bool any = false;
+                foreach (var s in scenes) any |= s.Source == group;
+                if (!any) continue;
+                if (group == SceneSource.Workbench) ImGui.Separator();
+                ImGui.TextDisabled(group == SceneSource.Model ? "Model scenes" : "Workbench scenes");
+                foreach (var s in scenes)
+                {
+                    if (s.Source != group) continue;
+                    if (ImGui.Selectable("  " + s.Label + "##scene" + s.Key, s.Key == _sceneKey)) _sceneKey = s.Key;
+                    if (ImGui.IsItemHovered()) ImGui.SetTooltip(s.Description);
+                }
+            }
+            ImGui.EndCombo();
+        }
+        if (sel != null && ImGui.IsItemHovered()) ImGui.SetTooltip(sel.Description);
+        if (ImGui.Button("Load / reset scene") && _sceneKey != null) LoadScene(_sceneKey);
+    }
+
+    private string _scenarioPath = "scenarios/stub/stub-bullet-hull.json";
+}
