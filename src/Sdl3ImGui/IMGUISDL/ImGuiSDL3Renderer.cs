@@ -191,8 +191,8 @@ public class ImGuiSDL3Renderer : IDisposable
 
         // Create SDL vertices just for the vertices used by this command
         // Determine the vertex range by looking at the indices
-        ushort minVertexIdx = ushort.MaxValue;
-        ushort maxVertexIdx = 0;
+        int minVertexIdx = int.MaxValue;
+        int maxVertexIdx = 0;
 
         for (int i = 0; i < elemCount; i++)
         {
@@ -202,8 +202,9 @@ public class ImGuiSDL3Renderer : IDisposable
         }
 
         // Adjust for the vertex offset
-        minVertexIdx = (ushort)(minVertexIdx + vertexOffset);
-        maxVertexIdx = (ushort)(maxVertexIdx + vertexOffset);
+        // int, not ushort: VtxOffset can exceed 65535 on big draw lists (RendererHasVtxOffset)
+        minVertexIdx += vertexOffset;
+        maxVertexIdx += vertexOffset;
 
         // Calculate the number of vertices we need
         int numVertices = maxVertexIdx - minVertexIdx + 1;
@@ -237,7 +238,7 @@ public class ImGuiSDL3Renderer : IDisposable
         for (int i = 0; i < elemCount; i++)
         {
             ushort originalIdx = drawList.IdxBuffer[indexOffset + i];
-            indices[i] = (ushort)(originalIdx - (minVertexIdx - vertexOffset));
+            indices[i] = originalIdx - (minVertexIdx - vertexOffset);
         }
 
         // Call your SDL.RenderGeometry wrapper with the managed arrays
