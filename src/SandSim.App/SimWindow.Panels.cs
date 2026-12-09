@@ -331,7 +331,67 @@ public sealed partial class SimWindow
         DrawSeries("Energy - (E0 + injected) [J]", w, 60, i => samples[i].UnexplainedEnergyJ, i => samples[i].EnergyGainFlag, samples.Count);
         DrawSeries("Mass drift [kg]", w, 40, i => samples[i].MassDriftKg, i => samples[i].MassDriftFlag, samples.Count);
         if (ImGui.SmallButton("Clear graph")) { _audit.Reset(); _audit.Record(_sim.Audit); }
+        DrawMaterialMassTable();
         ImGui.End();
+    }
+
+    /// <summary>
+    /// Collapsible "Mass by material" table: each material's view-grid mass at load/reset next to now, and the change.
+    /// Read from the published snapshot (computed on the sim thread), so it never blocks the UI.
+    /// </summary>
+    private void DrawMaterialMassTable()
+    {
+        if (!ImGui.CollapsingHeader("Mass by material", ImGuiTreeNodeFlags.DefaultOpen))
+            return;
+        var r = _sim.MaterialMass;
+        if (!r.Available)
+        {
+            ImGui.TextDisabled(string.IsNullOrEmpty(r.Note) ? "Not available." : r.Note);
+            return;
+        }
+        if (ImGui.BeginTable("mass-by-material", 5, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.ScrollY,
+                new Vector2(0, Math.Min(260, 24 * (r.Rows.Count + 2) + 8))))
+        {
+            ImGui.TableSetupColumn("material");
+            ImGui.TableSetupColumn("at load/reset (kg)");
+            ImGui.TableSetupColumn("now (kg)");
+            ImGui.TableSetupColumn("change (kg)");
+            ImGui.TableSetupColumn("change %");
+            ImGui.TableSetupScrollFreeze(0, 1);
+            ImGui.TableHeadersRow();
+            foreach (var row in r.Rows)
+            {
+                ImGui.TableNextRow();
+                ImGui.TableNextColumn(); ImGui.Text(row.Name);
+                ImGui.TableNextColumn(); ImGui.Text($"{row.AtLoadKg:G5}");
+                ImGui.TableNextColumn(); ImGui.Text($"{row.NowKg:G5}");
+                ImGui.TableNextColumn();
+                double d = row.ChangeKg;
+                if (Math.Abs(d) > 1e-9 * Math.Max(1, Math.Abs(row.AtLoadKg)))
+                    ImGui.TextColored(d > 0 ? new Vector4(1f, 0.8f, 0.35f, 1f) : new Vector4(0.6f, 0.8f, 1f, 1f), $"{d:+0.####;-0.####;0}");
+                else
+                    ImGui.TextDisabled("0");
+                ImGui.TableNextColumn();
+                if (double.IsNaN(row.ChangePercent))
+                    ImGui.TextDisabled(row.NowKg > 0 ? "new" : "");
+                else if (Math.Abs(row.ChangePercent) >= 0.005)
+                    ImGui.Text($"{row.ChangePercent:+0.##;-0.##;0}%");
+                else
+                    ImGui.TextDisabled("0%");
+            }
+            ImGui.EndTable();
+        }
+        ImGui.Text($"View-grid sum {r.GridTotalNowKg:G6} kg   audit total {r.AuditMassNowKg:G6} kg");
+        double cov = r.CoverageNow;
+        if (double.IsFinite(cov) && Math.Abs(cov - 1) > 0.005)
+            ImGui.TextColored(new Vector4(1f, 0.7f, 0.3f, 1f), $"View grid accounts for {cov * 100:0.#}% of the audit total (rest is off the view grid or not drawn into it).");
+        string depth = double.IsFinite(r.SlabDepthM) ? $"slab depth {r.SlabDepthM:G3} m (calibrated at load)" : "slab depth unknown";
+        ImGui.TextDisabled($"{depth}; t = {r.SimTimeS:G4} s");
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Each view cell's mass = Density overlay × cell area × slab depth, counted under the material the model shows for that cell.\n" +
+                             "Gas or spray sharing a cell with another material is counted as that cell's material.\n" +
+                             "Bodies and event particles count only if the model draws them into the view-grid overlays.\n" +
+                             "Recomputed on the sim thread at most every 0.5 s.");
     }
 
     private void DrawSeries(string label, float w, float h, Func<int, double> value, Func<int, bool> flagged, int count)

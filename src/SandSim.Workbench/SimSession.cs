@@ -44,6 +44,7 @@ public sealed class SimSession : IDisposable
     private string _status = "";
     private (int Id, EventFrameWhich Which, int EventCount)? _frameCacheKey;
     private FrameSnapshot? _frameCache;
+    private readonly MaterialMassTracker _materialMass = new();
 
     // Shared settings (UI writes, sim thread reads).
     private volatile bool _playing;
@@ -602,6 +603,8 @@ public sealed class SimSession : IDisposable
 
             var mat = new float[Math.Max(0, g.CellCount)];
             if (!sim.ReadOverlay(OverlayKind.Material, mat)) Array.Fill(mat, 0f);
+            // Mass by material for the Audit panel (throttled inside the tracker; it reads the Density overlay itself).
+            var materialMass = _materialMass.Update(sim, mat, g, sim.ReadAudit(), _loadGeneration, sim.Materials);
             var kind = (OverlayKind)_overlay;
             float[]? field;
             float[]? gasP = null, gasD = null, gasT = null;
@@ -677,6 +680,7 @@ public sealed class SimSession : IDisposable
                 Rects = rects,
                 Events = events,
                 Audit = sim.ReadAudit(),
+                MaterialMass = materialMass,
                 Metrics = metrics,
                 Bodies = bodies,
                 Components = sim.Components.ToArray(),

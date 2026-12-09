@@ -46,6 +46,8 @@ public sealed class SimSnapshot
 
     public IReadOnlyList<EventStatus> Events { get; init; } = Array.Empty<EventStatus>();
     public AuditTotals Audit { get; init; }
+    /// <summary>Mass per material estimated from the view grid (Material + Density overlays), with the at-load baseline.</summary>
+    public MaterialMassReport MaterialMass { get; init; } = MaterialMassReport.Unavailable;
     public IReadOnlyDictionary<string, double> Metrics { get; init; } = new Dictionary<string, double>();
     /// <summary>Rigid bodies the sim reports (empty if it does not implement ReadBodies).</summary>
     public IReadOnlyList<BodyState> Bodies { get; init; } = Array.Empty<BodyState>();
