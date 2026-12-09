@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using SandSim.Core.Harness;
 using SandSim.Runner;
 using SandSim.Workbench;
@@ -16,7 +17,7 @@ using SandSim.Workbench;
 
 if (args.Length == 0 || args[0] is "-h" or "--help" or "help")
 {
-    Console.WriteLine("Usage:\n  SandSim.Runner run <scenario.json> [--out DIR] [--model NAME] [--fail-on-audit]\n  SandSim.Runner bench <scenario.json> [--scene S] [--model NAME] [--runs N] [--warmup N] [--seed N] [--threads N|off] [--parallel N] [--battle N] [--out DIR]\n  SandSim.Runner list\n  SandSim.Runner smoke [--model NAME] [--steps N]\n  SandSim.Runner example projectile|laser|blast|scenario\n\n--harness is accepted as an alias of --model. Models: stub plus models/*/model.json.");
+    Console.WriteLine("Usage:\n  SandSim.Runner run <scenario.json> [--out DIR] [--model NAME] [--fail-on-audit]\n  SandSim.Runner bench <scenario.json> [--scene S] [--model NAME] [--runs N] [--warmup N] [--seed N] [--threads N|off] [--parallel N] [--battle N] [--out DIR]\n  SandSim.Runner list\n  SandSim.Runner views [--model NAME] [--scene S] [--steps N] [--dt S] [--out DIR]   PNGs of the material, pressure, Game and Phase views\n  SandSim.Runner smoke [--model NAME] [--steps N]\n  SandSim.Runner example projectile|laser|blast|scenario\n\n--harness is accepted as an alias of --model. Models: stub plus models/*/model.json.");
     return 0;
 }
 
@@ -32,6 +33,67 @@ string? Opt(string name, string? alias = null)
 
 switch (args[0])
 {
+    case "views":
+    {
+        // Headless check of the workbench-only Game / Phase views: writes material, pressure, game, phase PNGs.
+        string model = Opt("--model", "--harness") ?? ModelCatalog.StubName;
+        string scene = Opt("--scene") ?? "";
+        string outDir = Opt("--out") ?? "/workspace/sand-sim-workbench-shots";
+        int steps = int.Parse(Opt("--steps") ?? "0");
+        double dt = double.Parse(Opt("--dt") ?? "0", System.Globalization.CultureInfo.InvariantCulture);
+        var entry = catalog.Find(model);
+        if (entry == null) { Console.Error.WriteLine($"Unknown model '{model}'."); return 1; }
+        using var m = catalog.Load(entry);
+        if (scene.Length > 0) RunnerHost.LoadScene(m.Harness, entry, neutral, scene);
+        var sim = m.Harness;
+        if (dt <= 0) dt = sim.SuggestedDt > 0 ? sim.SuggestedDt : 1e-3;
+        var phases = MaterialPhaseTable.For(entry, sim.Materials);
+        Directory.CreateDirectory(outDir);
+        var g = sim.Grid;
+        int n = g.CellCount;
+        float[] Read(OverlayKind k)
+        {
+            var buf = new float[n];
+            if (!sim.SupportedOverlays.Contains(k) || !sim.ReadOverlay(k, buf)) Array.Fill(buf, float.NaN);
+            return buf;
+        }
+        CellPhase[]? prev = null;
+        int scale = Math.Clamp((int)Math.Ceiling(768.0 / Math.Max(g.Width, g.Height)), 1, 8);
+        for (int step = 0; step <= steps; step++)
+        {
+            if (step > 0) sim.Step(dt);
+            bool keep = step == steps || (steps > 0 && step == steps - 1);
+            if (!keep) continue; // keep only the last two steps (previous + current) for the phase-change highlight
+            var mat = Read(OverlayKind.Material);
+            var pr = Read(OverlayKind.Pressure);
+            var de = sim.SupportedOverlays.Contains(OverlayKind.Pressure) ? Array.Empty<float>() : Read(OverlayKind.Density);
+            var cur = new CellPhase[n];
+            CompositeViews.ComputePhases(phases, mat, pr, de, cur);
+            var counts = new int[4];
+            foreach (var c in cur) counts[(int)c]++;
+            int changed = 0;
+            if (prev != null) for (int i = 0; i < n; i++) if (prev[i] != cur[i]) changed++;
+            string tag = $"{entry.Name}_{(scene.Length > 0 ? scene.Replace(':', '-').Replace('/', '-') : sim.CurrentSceneId)}_step{step}";
+            Console.WriteLine($"{tag}: t={sim.SimTime:G6}s grid {g.Width}x{g.Height}; vacuum {counts[0]}, solid {counts[1]}, liquid {counts[2]}, gas {counts[3]}; phase-changed cells {changed}");
+            if (step == steps)
+            {
+                void Save(string name, byte[] rgba) => PngWriter.Write(Path.Combine(outDir, $"{tag}_{name}.png"), OverlayColorizer.Upscale(rgba, g.Width, g.Height, scale), g.Width * scale, g.Height * scale);
+                var rgba = new byte[n * 4];
+                OverlayColorizer.Render(OverlayKind.Material, mat, sim.Materials, 0, 1, false, rgba);
+                Save("material", rgba);
+                var (pmin, pmax, plog) = OverlayColorizer.DefaultRange(OverlayKind.Pressure);
+                OverlayColorizer.Render(OverlayKind.Pressure, pr, sim.Materials, pmin, pmax, plog, rgba);
+                Save("pressure", rgba);
+                CompositeViews.Render(OverlayKind.Game, g.Width, g.Height, mat, pr, de, cur, ReadOnlySpan<CellPhase>.Empty, sim.Materials, rgba);
+                Save("game", rgba);
+                CompositeViews.Render(OverlayKind.Phase, g.Width, g.Height, mat, pr, de, cur, prev ?? ReadOnlySpan<CellPhase>.Empty, sim.Materials, rgba);
+                Save("phase", rgba);
+            }
+            prev = cur;
+        }
+        return 0;
+    }
+
     case "list":
         foreach (var entry in catalog.Entries)
         {

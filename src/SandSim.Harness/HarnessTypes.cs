@@ -39,6 +39,12 @@ public enum OverlayKind
     ChunkDebug = 7,
     /// <summary>v2: body id per cell (categorical). 0 = not part of a moving body. The projectile has its own ids.</summary>
     BodyId = 8,
+    /// <summary>Workbench-only composite view (no model implements it): solids in material colours, liquids a little
+    /// lighter, gas as pressure-view shading over the background. Built by the workbench from Material + Pressure/Density.</summary>
+    Game = 9,
+    /// <summary>Workbench-only composite view (no model implements it): solids full material colour, liquids blue-tinted,
+    /// gas as faint sparse dots, cells whose phase changed since the previous step highlighted.</summary>
+    Phase = 10,
 }
 
 /// <summary>Kinds of outline returned by <see cref="ISimHarness.ReadDebugRects"/>.</summary>

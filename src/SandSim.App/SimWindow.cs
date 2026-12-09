@@ -273,6 +273,8 @@ public sealed partial class SimWindow : SDL3Window
 
     private bool IsOverlayAvailable(OverlayKind k)
     {
+        // Workbench-only views: built from Material (+ Pressure / Density and Temperature when present).
+        if (CompositeViews.IsComposite(k)) k = OverlayKind.Material;
         foreach (var o in _sim.SupportedOverlays)
             if (o == k) return true;
         return false;
@@ -318,8 +320,90 @@ public sealed partial class SimWindow : SDL3Window
             }
             if (mn <= mx) { _rangeMin = mn; _rangeMax = mx > mn ? mx : mn + 1; }
         }
-        OverlayColorizer.Render(_overlay, _field.AsSpan(0, g.CellCount), _sim.Materials, _rangeMin, _rangeMax, _useLog, _framebuffer.Pixels);
+        if (CompositeViews.IsComposite(_overlay))
+            RenderComposite(_overlay, g, hist, frame);
+        else
+            OverlayColorizer.Render(_overlay, _field.AsSpan(0, g.CellCount), _sim.Materials, _rangeMin, _rangeMax, _useLog, _framebuffer.Pixels);
         _viewport.Upload(_framebuffer);
+    }
+
+    private MaterialPhaseTable? _phaseTable;
+    private int _phaseTableGeneration = -1;
+    private readonly PhaseChangeTracker _phaseTracker = new();
+    private CellPhase[] _phaseBuf = Array.Empty<CellPhase>();
+    private CellPhase[] _prevPhaseBuf = Array.Empty<CellPhase>();
+
+    private MaterialPhaseTable Phases
+    {
+        get
+        {
+            if (_phaseTable == null || _phaseTableGeneration != _sim.LoadGeneration)
+            {
+                _phaseTable = MaterialPhaseTable.For(_sim.Model, _sim.Materials);
+                _phaseTableGeneration = _sim.LoadGeneration;
+                _phaseTracker.Reset();
+            }
+            return _phaseTable;
+        }
+    }
+
+    private static ReadOnlySpan<float> FrameOverlay(FrameSnapshot? frame, SimSnapshot live, OverlayKind kind, ReadOnlySpan<float> liveField)
+    {
+        if (frame != null)
+            return frame.Overlays.TryGetValue(kind, out var d) ? d : ReadOnlySpan<float>.Empty;
+        return liveField;
+    }
+
+    /// <summary>Phase map of a timeline / stored-event frame, for the "previous step" comparison.</summary>
+    private bool PhasesOfFrame(FrameSnapshot f, int n, CellPhase[] dest)
+    {
+        if (!f.Overlays.TryGetValue(OverlayKind.Material, out var mat) || mat.Length < n) return false;
+        f.Overlays.TryGetValue(OverlayKind.Pressure, out var p);
+        f.Overlays.TryGetValue(OverlayKind.Density, out var d);
+        CompositeViews.ComputePhases(Phases, mat, p ?? ReadOnlySpan<float>.Empty, p == null ? d ?? ReadOnlySpan<float>.Empty : ReadOnlySpan<float>.Empty,
+            dest.AsSpan(0, n));
+        return true;
+    }
+
+    private void RenderComposite(OverlayKind kind, GridInfo g, TimelineFrame? hist, FrameSnapshot? frame)
+    {
+        int n = g.CellCount;
+        var mat = FrameOverlay(frame, _sim, OverlayKind.Material, _sim.MaterialField);
+        if (mat.Length < n) mat = _sim.MaterialField;
+        ReadOnlySpan<float> p, d;
+        if (frame != null)
+        {
+            frame.Overlays.TryGetValue(OverlayKind.Pressure, out var fp);
+            frame.Overlays.TryGetValue(OverlayKind.Density, out var fd);
+            p = fp ?? ReadOnlySpan<float>.Empty;
+            d = fp == null ? fd ?? ReadOnlySpan<float>.Empty : ReadOnlySpan<float>.Empty;
+        }
+        else
+        {
+            p = _sim.GasPressureField ?? ReadOnlySpan<float>.Empty;
+            d = _sim.GasPressureField == null ? _sim.GasDensityField ?? ReadOnlySpan<float>.Empty : ReadOnlySpan<float>.Empty;
+        }
+        if (_phaseBuf.Length < n) { _phaseBuf = new CellPhase[n]; _prevPhaseBuf = new CellPhase[n]; }
+        var cur = _phaseBuf.AsSpan(0, n);
+        CompositeViews.ComputePhases(Phases, mat, p, d, cur);
+
+        ReadOnlySpan<CellPhase> prev = ReadOnlySpan<CellPhase>.Empty;
+        if (kind == OverlayKind.Phase)
+        {
+            if (hist != null)
+            {
+                var frames = TimelineFrames;
+                int i = Math.Clamp(_timelineIndex, 0, frames.Length - 1);
+                if (i > 0 && PhasesOfFrame(frames[i - 1].Snapshot, n, _prevPhaseBuf)) prev = _prevPhaseBuf.AsSpan(0, n);
+            }
+            else if (frame == null)
+            {
+                // Live: compare with the previously published snapshot (one sim-thread publish per step / edit).
+                _phaseTracker.Update(_sim.LoadGeneration, "live:" + _sim.SimTime.ToString("R", System.Globalization.CultureInfo.InvariantCulture), cur);
+                prev = _phaseTracker.Previous;
+            }
+        }
+        CompositeViews.Render(kind, g.Width, g.Height, mat, p, d, cur, prev, _sim.Materials, _framebuffer.Pixels);
     }
 
     private Vector4 Dest => _viewport.LastDestRect;
@@ -432,11 +516,12 @@ public sealed partial class SimWindow : SDL3Window
         int i = y * g.Width + x;
         if (hist != null)
         {
-            if (!hist.TryOverlay(_overlay, out var data) || i < 0 || i >= data.Length) return "";
+            if (!hist.TryOverlay(CompositeViews.ModelOverlayFor(_overlay), out var data) || i < 0 || i >= data.Length) return "";
             float hv = data[i];
             return _overlay switch
             {
                 OverlayKind.Material or OverlayKind.ChunkDebug => $"material {MaterialName((int)hv)}",
+                OverlayKind.Game or OverlayKind.Phase => CompositeHover(i, frame: hist.Snapshot),
                 OverlayKind.ComponentId => $"component {(int)hv}",
                 _ => float.IsNaN(hv) ? $"{_overlay}: n/a" : $"{_overlay}: {hv:G5} {_sim.DescribeOverlay(_overlay).Units}",
             };
@@ -446,9 +531,47 @@ public sealed partial class SimWindow : SDL3Window
         return _overlay switch
         {
             OverlayKind.Material or OverlayKind.ChunkDebug => $"material {MaterialName((int)v)}",
+            OverlayKind.Game or OverlayKind.Phase => CompositeHover(i, frame: null),
             OverlayKind.ComponentId => $"component {(int)v}",
             _ => float.IsNaN(v) ? $"{_overlay}: n/a" : $"{_overlay}: {v:G5} {_sim.DescribeOverlay(_overlay).Units}",
         };
+    }
+
+    private string CompositeHover(int i, FrameSnapshot? frame)
+    {
+        static float At(ReadOnlySpan<float> a, int i) => (uint)i < (uint)a.Length ? a[i] : float.NaN;
+        ReadOnlySpan<float> mat, p;
+        if (frame != null)
+        {
+            frame.Overlays.TryGetValue(OverlayKind.Material, out var fm);
+            frame.Overlays.TryGetValue(OverlayKind.Pressure, out var fp);
+            mat = fm; p = fp;
+        }
+        else
+        {
+            mat = _sim.MaterialField; p = _sim.GasPressureField;
+        }
+        float m = At(mat, i);
+        var ph = Phases.PhaseOf(m, At(p, i), float.NaN);
+        string s = $"material {MaterialName(float.IsNaN(m) ? 0 : (int)m)}  phase {ph.ToString().ToLowerInvariant()}";
+        if (ph == CellPhase.Gas && float.IsFinite(At(p, i))) s += $"  {At(p, i):G4} Pa";
+        if (_overlay == OverlayKind.Phase && (uint)i < (uint)_phaseBuf.Length && PreviousPhase(i) is { } pp && pp != _phaseBuf[i])
+            s += $"  (was {pp.ToString().ToLowerInvariant()})";
+        return s;
+    }
+
+    private CellPhase? PreviousPhase(int i)
+    {
+        var hist = ViewedTimelineFrame;
+        if (hist != null)
+        {
+            var frames = TimelineFrames;
+            int k = Math.Clamp(_timelineIndex, 0, frames.Length - 1);
+            if (k > 0 && (uint)i < (uint)_prevPhaseBuf.Length) return _prevPhaseBuf[i];
+            return null;
+        }
+        var pv = _phaseTracker.Previous;
+        return (uint)i < (uint)pv.Length ? pv[i] : null;
     }
 
     private string MaterialName(int id)

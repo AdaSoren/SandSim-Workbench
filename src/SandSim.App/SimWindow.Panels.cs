@@ -1,3 +1,4 @@
+using System.IO;
 using System;
 using System.Numerics;
 using ImGuiNET;
@@ -72,7 +73,29 @@ public sealed partial class SimWindow
         ImGui.Separator();
 
         var info = _sim.DescribeOverlay(_overlay);
-        if (_overlay is OverlayKind.Material or OverlayKind.ChunkDebug)
+        if (_overlay is OverlayKind.Game or OverlayKind.Phase)
+        {
+            ImGui.Text("Materials");
+            foreach (var m in _sim.Materials)
+            {
+                ImGui.ColorButton($"##mat{m.Id}", new Vector4(m.R / 255f, m.G / 255f, m.B / 255f, 1f), ImGuiColorEditFlags.NoTooltip, new Vector2(14, 14));
+                ImGui.SameLine();
+                string ph = Phases.BasePhase(m.Id).ToString().ToLowerInvariant();
+                ImGui.Text($"{m.Id}: {m.Name}  ({ph}{(Phases.KnownFromFile(m.Id) ? "" : ", guessed")})");
+            }
+            ImGui.Separator();
+            if (_overlay == OverlayKind.Game)
+                ImGui.TextWrapped("Game view: solids in material colours, liquids a little lighter, gas as pressure-view shading over the background (empty cells with gas above 1 Pa).");
+            else
+            {
+                ImGui.TextWrapped("Phase view: solids at full material colour, liquids tinted blue, gas as faint dots. Magenta marks cells whose phase changed since the previous step (bright on the edge of a changed region).");
+                var ch = CompositeViews.Changed;
+                ImGui.TextColored(new Vector4(ch.R / 255f, ch.G / 255f, ch.B / 255f, 1), "■ phase changed");
+            }
+            ImGui.TextDisabled(Phases.SourceFile != null ? $"Phases from {Path.GetFileName(Phases.SourceFile)} ({_sim.Model?.DisplayName})" : "No materials.json: phases guessed from material names.");
+            ImGui.TextDisabled("Phase = the material's phase (materials.json); empty cells count as gas when they hold gas above 1 Pa.");
+        }
+        else if (_overlay is OverlayKind.Material or OverlayKind.ChunkDebug)
         {
             ImGui.Text("Materials");
             foreach (var m in _sim.Materials)

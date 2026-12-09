@@ -36,6 +36,10 @@ public sealed class SimSnapshot
     /// <summary>The overlay the UI asked for when this was captured, and its data (null if unsupported).</summary>
     public OverlayKind FieldKind { get; init; }
     public float[]? Field { get; init; }
+    /// <summary>Pressure overlay (Pa), captured only while the Game or Phase view is selected (null otherwise / unsupported).</summary>
+    public float[]? GasPressureField { get; init; }
+    /// <summary>Density overlay, captured only for the Game / Phase views when Pressure is unsupported.</summary>
+    public float[]? GasDensityField { get; init; }
     public IReadOnlyList<DebugRect> Rects { get; init; } = Array.Empty<DebugRect>();
 
     public IReadOnlyList<EventStatus> Events { get; init; } = Array.Empty<EventStatus>();

@@ -604,7 +604,20 @@ public sealed class SimSession : IDisposable
             if (!sim.ReadOverlay(OverlayKind.Material, mat)) Array.Fill(mat, 0f);
             var kind = (OverlayKind)_overlay;
             float[]? field;
-            if (kind == OverlayKind.Material) field = mat;
+            float[]? gasP = null, gasD = null;
+            if (CompositeViews.IsComposite(kind))
+            {
+                field = mat;
+                float[]? Read(OverlayKind k)
+                {
+                    if (Array.IndexOf(supported, k) < 0) return null;
+                    var buf = new float[mat.Length];
+                    return sim.ReadOverlay(k, buf) ? buf : null;
+                }
+                gasP = Read(OverlayKind.Pressure);
+                if (gasP == null) gasD = Read(OverlayKind.Density);
+            }
+            else if (kind == OverlayKind.Material) field = mat;
             else
             {
                 field = new float[mat.Length];
@@ -657,6 +670,8 @@ public sealed class SimSession : IDisposable
                 MaterialField = mat,
                 FieldKind = kind,
                 Field = field,
+                GasPressureField = gasP,
+                GasDensityField = gasD,
                 Rects = rects,
                 Events = events,
                 Audit = sim.ReadAudit(),
