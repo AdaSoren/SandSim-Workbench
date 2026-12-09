@@ -24,14 +24,15 @@ public static class CompositeViews
 
     /// <summary>Per-cell phase for every cell (length width × height).</summary>
     public static void ComputePhases(MaterialPhaseTable phases, ReadOnlySpan<float> material, ReadOnlySpan<float> pressure,
-        ReadOnlySpan<float> density, Span<CellPhase> dest)
+        ReadOnlySpan<float> density, Span<CellPhase> dest, ReadOnlySpan<float> temperature = default)
     {
         for (int i = 0; i < dest.Length; i++)
         {
             float m = i < material.Length ? material[i] : 0;
             float p = i < pressure.Length ? pressure[i] : float.NaN;
             float d = i < density.Length ? density[i] : float.NaN;
-            dest[i] = phases.PhaseOf(m, p, d);
+            float t = i < temperature.Length ? temperature[i] : float.NaN;
+            dest[i] = phases.PhaseOf(m, p, d, t);
         }
     }
 

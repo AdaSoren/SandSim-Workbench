@@ -22,6 +22,8 @@ public sealed class ModelManifest
     public string Assembly { get; set; } = "";
     /// <summary>Full type name of the entrant's ISimHarness adapter (public, parameterless constructor).</summary>
     public string HarnessType { get; set; } = "";
+    /// <summary>Path of the entrant's git checkout, relative to the workbench root (or absolute). When it exists and has
+    /// <see cref="Branch"/>, the plugin is built from that branch tip ("live"); otherwise from models/&lt;name&gt;/source ("frozen").</summary>
     public string? SourceRepo { get; set; }
     public string? Branch { get; set; }
     /// <summary>Commit the snapshot under models/&lt;name&gt;/source was exported from.</summary>
@@ -45,6 +47,27 @@ public sealed class ModelManifest
         JsonSerializer.Deserialize<ModelManifest>(File.ReadAllText(path), Json) ?? throw new InvalidDataException(path);
 }
 
+/// <summary>build.json, written next to the plugin dll by the plugin build: which source it was actually built from.</summary>
+public sealed class ModelBuildInfo
+{
+    /// <summary>"live" (entrant repo branch tip, exported with git archive) or "frozen" (models/&lt;name&gt;/source).</summary>
+    public string Mode { get; set; } = "";
+    public string? Commit { get; set; }
+    public string? Branch { get; set; }
+    public string? Repo { get; set; }
+    /// <summary>Why a frozen build was used even though a sourceRepo was set, or empty.</summary>
+    public string? FallbackReason { get; set; }
+    public bool IsLive => string.Equals(Mode, "live", StringComparison.OrdinalIgnoreCase);
+
+    public static ModelBuildInfo? TryLoad(string? pluginPath)
+    {
+        if (pluginPath == null) return null;
+        string p = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(pluginPath))!, "build.json");
+        try { return File.Exists(p) ? JsonSerializer.Deserialize<ModelBuildInfo>(File.ReadAllText(p), ModelManifest.Json) : null; }
+        catch { return null; }
+    }
+}
+
 /// <summary>One model the workbench can load: the built-in stub, or an entrant plugin.</summary>
 public sealed class ModelEntry
 {
@@ -56,7 +79,11 @@ public sealed class ModelEntry
         Manifest = manifest;
         PluginPath = pluginPath;
         Problem = problem;
+        Build = ModelBuildInfo.TryLoad(pluginPath);
     }
+
+    /// <summary>What the built plugin was compiled from (live repo tip or frozen snapshot), or null if unknown.</summary>
+    public ModelBuildInfo? Build { get; }
 
     public string Name { get; }
     public string DisplayName { get; }
@@ -70,7 +97,12 @@ public sealed class ModelEntry
     public bool IsBuiltIn => Manifest == null;
     public IReadOnlyList<string> WorkbenchSceneIds => Manifest?.WorkbenchScenes ?? (IReadOnlyList<string>)Array.Empty<string>();
     public string? CanvasScene => Manifest?.CanvasScene ?? (IsBuiltIn ? "stub-hull" : null);
-    public string? ShortCommit => Manifest?.Commit is { Length: >= 7 } c ? c[..7] : null;
+    /// <summary>The commit the plugin was built from (live tip or snapshot); the recorded snapshot commit if there is no build info.</summary>
+    public string? ShortCommit => (Build?.Commit is { Length: >= 7 } b ? b : Manifest?.Commit) is { Length: >= 7 } c ? c[..7] : null;
+    /// <summary>"live" or "frozen" when known.</summary>
+    public string? SourceMode => Build?.Mode is { Length: > 0 } m ? m : null;
+    /// <summary>E.g. "live @ ea78a40" or "frozen @ aba0a6a"; null for the stub.</summary>
+    public string? SourceLabel => ShortCommit == null ? null : (SourceMode != null ? SourceMode + " @ " : "") + ShortCommit;
 
     public bool Matches(string name) =>
         string.Equals(Name, name, StringComparison.OrdinalIgnoreCase) ||

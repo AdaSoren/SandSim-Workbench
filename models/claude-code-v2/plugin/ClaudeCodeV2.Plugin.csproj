@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <ModelName>claude-code-v2</ModelName>
+    <AssemblyName>SandSim.Model.ClaudeCodeV2</AssemblyName>
+    <RootNamespace>SandSim.Core</RootNamespace>
+    <!-- v2 layout: the shared contract is already a separate project (SandSim.Harness) and Core's
+         json data lives in src/SandSim.Core/Data, embedded as SandSim.Core.Data.<file> (read by SimData). -->
+    <ModelEmbedDataRel>Data/</ModelEmbedDataRel>
+    <ModelEmbedLogicalPrefix>SandSim.Core.Data.</ModelEmbedLogicalPrefix>
+    <!-- Mirrors the entrant's perf-sensitive solvers: optimised even in Debug. -->
+    <Optimize>true</Optimize>
+  </PropertyGroup>
+  <Import Project="../../ModelPlugin.props" />
+</Project>

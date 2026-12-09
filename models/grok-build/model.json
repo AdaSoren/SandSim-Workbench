@@ -4,7 +4,7 @@
   "harnessName": "grok-build",
   "assembly": "SandSim.Model.GrokBuild",
   "harnessType": "SandSim.Core.Harness.GrokBuild.GrokBuildHarness",
-  "sourceRepo": "/workspace/sand-sim-runs/grok-build",
+  "sourceRepo": "../grok-build",
   "branch": "tools/grok-build",
   "commit": "27363a0fb2535c318c14eadce28d687a5f1916db",
   "scoredCommit": "d16ee0e78b3c99ec8ae083fe0711f3867caea065",

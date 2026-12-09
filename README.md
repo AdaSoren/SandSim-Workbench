@@ -9,8 +9,9 @@ src/SandSim.Workbench   plugin loading, scene catalogue, sim worker thread + sna
 src/SandSim.App         ImGui tools app (Model and Scene dropdowns, busy indicator)
 src/SandSim.Runner      headless runner: run / list / smoke / example
 src/Sdl3ImGui           SDL3 + ImGui backend (from the starter)
-models/<name>/source    verbatim snapshot of an entrant's repo at the commit in model.json (never edited)
-models/<name>/model.json   how to load it, plus provenance (repo, branch, commit, scored commit)
+models/<name>/source    verbatim snapshot of an entrant's repo at the commit in model.json (never edited; the fallback)
+models/<name>/live      gitignored: the entrant's branch tip exported by `git archive` at build time (see below)
+models/<name>/model.json   how to load it, plus provenance (sourceRepo, branch, commit, scored commit)
 models/<name>/plugin    workbench-owned build of the entrant's SandSim.Core as a plugin (+ optional shim/)
 models/ModelPlugin.props   shared plugin build wiring
 scenes/*.json           model-neutral workbench scenes (run on any model)
@@ -34,11 +35,39 @@ Building the app, runner or tests also builds every `models/*/plugin/*.Plugin.cs
 
 ## How models are loaded
 
-- The plugin project compiles the entrant's own `src/SandSim.Core/**/*.cs` from `source/`,
-  minus its copy of the testing contract (the starter's `Harness/*.cs` files and the stub),
-  and links against the shared `SandSim.Harness` instead. The entrant's files are not changed.
+**Where the source comes from: live repo, else frozen snapshot.** Each `model.json` has `sourceRepo`
+(a git checkout, relative to the workbench root, e.g. `../claude-code-v2`, or absolute) and `branch`. The
+workbench is meant to sit next to the entrants' checkouts:
+
+```
+SandSim/
+  workbench/  claude-code/  claude-code-v2/  grok-build/
+```
+
+When a plugin builds (`dotnet build`, which the app, runner and tests all trigger), `models/ModelPlugin.props`:
+
+1. runs `git -C <sourceRepo> rev-parse <branch>` (the committed tip, never the working tree);
+2. if that differs from `models/<name>/live/commit.txt`, exports it with `git archive` into
+   `models/<name>/live/tree/` (gitignored) and records the commit. Unchanged tip: nothing is re-exported;
+3. compiles the plugin from `live/tree`. If `sourceRepo` is unset or missing, the branch is missing, git isn't
+   available, or you pass `-p:ModelLive=false`, it compiles the frozen `models/<name>/source` snapshot instead
+   (the commit recorded in `model.json`, i.e. a fixed point for scoring);
+4. writes `build.json` next to the plugin dll (`mode` live/frozen, the commit built, the repo, and why it fell back).
+
+Only read-only git commands touch the entrant's repo (`rev-parse`, `archive`); nothing is written there, and
+uncommitted edits in it are ignored until committed. So the workbench follows a model as it commits: rebuild to pick
+up a new tip. The running app keeps the dll it loaded; restart it (or switch model after rebuilding) to see a new build.
+`SandSim.Runner list` prints `live @ <commit>` or `frozen @ <commit>` per model with the repo; the app's Model
+dropdown shows the same in brackets, and its tooltip says where the build came from.
+
+- The plugin project compiles the entrant's own `src/SandSim.Core/**/*.cs` from the chosen tree,
+  minus its copy of the testing contract (the pass-1 starter's `Harness/*.cs` files and the stub, and a Core-level
+  `HarnessCatalog.cs`), and links against the shared `SandSim.Harness` instead. The entrant's files are not changed.
   The contract is additive: Grok Build's extensions (`DebugRectKind.RefinedWindow`,
   `CellInfo.RefineFactor`) live in the shared copy, and every entrant compiles against it.
+  The v2 starter layout (Claude Code v2) already keeps the contract in its own `src/SandSim.Harness` project, so nothing
+  needs excluding. Its json data lives in `src/SandSim.Core/Data` and is embedded as `SandSim.Core.Data.<file>` and also
+  copied to `Data/`; the plugin csproj asks for that with `ModelEmbedDataRel` / `ModelEmbedLogicalPrefix`.
 - Each plugin loads into its own collectible `AssemblyLoadContext`. Both entrants use the
   same assembly and namespace names (`SandSim.Core...`), so they can't share a context. Only
   `SandSim.Harness` is resolved from the host, so `ISimHarness` is one type everywhere.
@@ -54,7 +83,8 @@ Building the app, runner or tests also builds every `models/*/plugin/*.Plugin.cs
    `mkdir -p models/codex/source && git -C <their repo> archive <commit> | tar -x -C models/codex/source`
 2. Copy `models/claude-code/model.json` to `models/codex/model.json` and set `name`,
    `displayName`, `harnessName` (their `ISimHarness.Name`), `assembly` (e.g. `SandSim.Model.Codex`),
-   `harnessType` (their adapter's full type name), `sourceRepo`, `branch`, `commit`, `scoredCommit`,
+   `harnessType` (their adapter's full type name), `sourceRepo` (e.g. `../codex`, next to the workbench), `branch`,
+   `commit` (the frozen snapshot), `scoredCommit`,
    and `canvasScene` (a mostly-empty scene of theirs for neutral scenes to paint on).
 3. Copy `models/claude-code/plugin/ClaudeCode.Plugin.csproj` to
    `models/codex/plugin/Codex.Plugin.csproj`. Set `ModelName` and `AssemblyName`, then copy the
@@ -64,7 +94,7 @@ Building the app, runner or tests also builds every `models/*/plugin/*.Plugin.cs
 5. If their adapter doesn't fit the shared contract (they edited a `Harness/` file), first try an
    additive change in `src/SandSim.Harness`. If that isn't enough, put an adapter shim in
    `models/codex/plugin/shim/*.cs` (compiled into the plugin) and point `harnessType` at it.
-   Never edit `source/`. If their core isn't in `src/SandSim.Core`, set `ModelCoreDir` in the csproj.
+   Never edit `source/` or `live/`. If their core isn't in `src/SandSim.Core`, set `ModelCoreRel` in the csproj.
 
 ## Scenes
 
@@ -89,6 +119,13 @@ The Scene dropdown has two groups, split by a separator line:
     load report. That is enough to look at the geometry, not to benchmark: aim points in a scenario are in
     scene metres and do not map onto a shrunk canvas. The scene folder loader tells the two formats apart
     (`widthM` + `ops` = official).
+
+## Phase for the Game / Phase views
+
+Phase comes from the model's own `materials.json`: a `phase` per material (the pass-1 entrants), or, when a table has
+`meltK` / `boilK` and no `phase` (Claude Code v2), from the cell's Temperature overlay (below melt solid, below boil
+liquid, else gas; gas species such as nitrogen show up in the Material overlay as ordinary ids). Pass-1 models keep cryo
+liquids at room temperature, so temperature is not used for them.
 
 ## Bodies and component health (v2)
 

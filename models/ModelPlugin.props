@@ -1,12 +1,26 @@
 <Project>
   <!--
     Shared build wiring for a model plugin. A plugin compiles the entrant's own
-    SandSim.Core source from models/<name>/source (a verbatim snapshot at a recorded
-    commit) WITHOUT its copy of the testing contract, and links against the shared
-    SandSim.Harness assembly instead, so the host and every plugin see the same
+    SandSim.Core source WITHOUT its copy of the testing contract, and links against the
+    shared SandSim.Harness assembly instead, so the host and every plugin see the same
     ISimHarness type. The entrant's source files are never edited.
 
+    Where the source comes from (see README "How models are loaded"):
+      live    model.json has "sourceRepo" (path relative to the workbench root, or absolute) and that
+              folder is a git repo that has "branch": the branch tip commit is exported with
+              `git archive` (committed files only, never the working tree) into models/<name>/live/tree/
+              (gitignored, re-exported only when the tip changes) and compiled from there.
+              Only read-only git commands touch the entrant's repo.
+      frozen  otherwise (no sourceRepo, folder missing, branch missing, git missing, or -p:ModelLive=false):
+              models/<name>/source, the verbatim snapshot recorded in model.json.
+    The commit actually built is written to build.json next to the plugin dll.
+
     Set before importing:  ModelName (folder under models/), and AssemblyName.
+    Optional before importing:
+      ModelCoreRel            Core folder inside the entrant repo (default src/SandSim.Core/)
+      ModelDataRel            data folder copied to data/ next to the dll (default data/)
+      ModelEmbedDataRel       folder of json files to embed too, plus copy to Data/ (default none)
+      ModelEmbedLogicalPrefix logical name prefix for those embedded files
   -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -17,16 +31,35 @@
     <EnableDefaultItems>false</EnableDefaultItems>
     <NoWarn>$(NoWarn);CS1591;CS8618;CS0162;CS0168;CS0219;CS0414;CS0649;CS0169</NoWarn>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
-    <ModelSourceDir>$(MSBuildThisFileDirectory)$(ModelName)/source/</ModelSourceDir>
-    <ModelCoreDir>$(ModelSourceDir)src/SandSim.Core/</ModelCoreDir>
-    <SharedHarnessExcludes>$(ModelCoreDir)Harness/AuditTracker.cs;$(ModelCoreDir)Harness/EventGeometry.cs;$(ModelCoreDir)Harness/EventSpecs.cs;$(ModelCoreDir)Harness/HarnessCatalog.cs;$(ModelCoreDir)Harness/HarnessTypes.cs;$(ModelCoreDir)Harness/ISimHarness.cs;$(ModelCoreDir)Harness/LauncherDefaults.cs;$(ModelCoreDir)Harness/OverlayColorizer.cs;$(ModelCoreDir)Harness/Scenario.cs;$(ModelCoreDir)Harness/Stub/**</SharedHarnessExcludes>
+
+    <ModelLive Condition="'$(ModelLive)' == ''">true</ModelLive>
+    <ModelCoreRel Condition="'$(ModelCoreRel)' == ''">src/SandSim.Core/</ModelCoreRel>
+    <ModelDataRel Condition="'$(ModelDataRel)' == ''">data/</ModelDataRel>
+    <ModelDir>$(MSBuildThisFileDirectory)$(ModelName)/</ModelDir>
+    <WorkbenchRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../'))</WorkbenchRoot>
+    <!-- model.json fields read here without a JSON parser (flat string fields only). -->
+    <ModelJsonText>$([System.IO.File]::ReadAllText('$(ModelDir)model.json'))</ModelJsonText>
+    <ModelSourceRepo>$([System.Text.RegularExpressions.Regex]::Match($(ModelJsonText), '"sourceRepo"\s*:\s*"([^"]*)"').Groups[1].Value)</ModelSourceRepo>
+    <ModelBranch>$([System.Text.RegularExpressions.Regex]::Match($(ModelJsonText), '"branch"\s*:\s*"([^"]*)"').Groups[1].Value)</ModelBranch>
+    <ModelFrozenCommit>$([System.Text.RegularExpressions.Regex]::Match($(ModelJsonText), '"commit"\s*:\s*"([^"]*)"').Groups[1].Value)</ModelFrozenCommit>
+
+    <ModelFrozenDir>$(ModelDir)source/</ModelFrozenDir>
+    <ModelLiveDir>$(ModelDir)live/</ModelLiveDir>
+    <ModelLiveTreeDir>$(ModelLiveDir)tree/</ModelLiveTreeDir>
+    <!-- The frozen tree is what the project sees at design time; the build target swaps in the live tree. -->
+    <ModelSourceDir>$(ModelFrozenDir)</ModelSourceDir>
+    <ModelCoreDir>$(ModelSourceDir)$(ModelCoreRel)</ModelCoreDir>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="$(ModelCoreDir)**/*.cs" Exclude="$(ModelCoreDir)bin/**;$(ModelCoreDir)obj/**;$(SharedHarnessExcludes)" />
-    <!-- Workbench-owned shims for this model, if any (never inside source/). -->
+    <!-- Contract files the entrant may carry a copy of (starter / pass-1 layout); the shared SandSim.Harness replaces them. -->
+    <ModelHarnessExclude Include="HarnessCatalog.cs;Harness/AuditTracker.cs;Harness/EventGeometry.cs;Harness/EventSpecs.cs;Harness/HarnessCatalog.cs;Harness/HarnessTypes.cs;Harness/ISimHarness.cs;Harness/LauncherDefaults.cs;Harness/OverlayColorizer.cs;Harness/Scenario.cs;Harness/Stub/**" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="$(ModelCoreDir)**/*.cs" Exclude="$(ModelCoreDir)bin/**;$(ModelCoreDir)obj/**;@(ModelHarnessExclude->'$(ModelCoreDir)%(Identity)')" />
+    <!-- Workbench-owned shims for this model, if any (never inside source/ or live/). -->
     <Compile Include="$(MSBuildProjectDirectory)/shim/**/*.cs" />
     <!-- The model's data folder (materials, scenes) goes next to the plugin dll as data/. -->
-    <None Include="$(ModelSourceDir)data/**/*" Link="data/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(ModelSourceDir)$(ModelDataRel)**/*" Link="data/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="$(MSBuildProjectDirectory)/../model.json" Link="model.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
@@ -36,4 +69,93 @@
       <ExcludeAssets>runtime</ExcludeAssets>
     </ProjectReference>
   </ItemGroup>
+
+  <!--
+    Pick the source to compile: the entrant's live branch tip if reachable, else the frozen snapshot.
+    Runs before the build proper so the swapped items are seen by compile, resources and copy-to-output.
+    Read-only on the entrant's repo: `git rev-parse` and `git archive` only (output goes to models/<name>/live/).
+  -->
+  <Target Name="SandSimModelSource" BeforeTargets="BeforeBuild">
+    <PropertyGroup>
+      <_Mode>frozen</_Mode>
+      <_Commit>$(ModelFrozenCommit)</_Commit>
+      <_Why Condition="'$(ModelLive)' != 'true'">live build switched off (-p:ModelLive=false)</_Why>
+      <_Why Condition="'$(ModelLive)' == 'true' and '$(ModelSourceRepo)' == ''">no sourceRepo in model.json</_Why>
+      <_RepoDir Condition="'$(ModelSourceRepo)' != ''">$([System.IO.Path]::GetFullPath('$(ModelSourceRepo)', '$(WorkbenchRoot)'))</_RepoDir>
+      <_Why Condition="'$(_Why)' == '' and !Exists('$(_RepoDir)')">sourceRepo folder not found: $(_RepoDir)</_Why>
+      <_RevExit>-1</_RevExit>
+    </PropertyGroup>
+
+    <Exec Condition="'$(_Why)' == ''" Command="git -C &quot;$(_RepoDir)&quot; rev-parse --verify --quiet &quot;$(ModelBranch)&quot;"
+          ConsoleToMSBuild="true" IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true" StandardOutputImportance="low" StandardErrorImportance="low"
+          EnvironmentVariables="GIT_OPTIONAL_LOCKS=0">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_LiveSha" />
+      <Output TaskParameter="ExitCode" PropertyName="_RevExit" />
+    </Exec>
+    <PropertyGroup>
+      <_LiveSha>$(_LiveSha.Trim())</_LiveSha>
+      <_Why Condition="'$(_Why)' == '' and ('$(_RevExit)' != '0' or '$(_LiveSha)' == '')">branch '$(ModelBranch)' not found in $(_RepoDir) (or git is not available)</_Why>
+      <_Stamp Condition="Exists('$(ModelLiveDir)commit.txt')">$([System.IO.File]::ReadAllText('$(ModelLiveDir)commit.txt').Trim())</_Stamp>
+      <_Export Condition="'$(_Why)' == '' and ('$(_Stamp)' != '$(_LiveSha)' or !Exists('$(ModelLiveTreeDir)'))">true</_Export>
+    </PropertyGroup>
+
+    <!-- Re-export only when the branch tip moved. The stamp is removed first so a failed export is retried. -->
+    <Delete Condition="'$(_Export)' == 'true'" Files="$(ModelLiveDir)commit.txt" />
+    <RemoveDir Condition="'$(_Export)' == 'true'" Directories="$(ModelLiveTreeDir)" />
+    <MakeDir Condition="'$(_Export)' == 'true'" Directories="$(ModelLiveDir)" />
+    <Exec Condition="'$(_Export)' == 'true'" Command="git -C &quot;$(_RepoDir)&quot; archive --format=zip -o &quot;$(ModelLiveDir)tree.zip&quot; $(_LiveSha)"
+          EnvironmentVariables="GIT_OPTIONAL_LOCKS=0" />
+    <Unzip Condition="'$(_Export)' == 'true'" SourceFiles="$(ModelLiveDir)tree.zip" DestinationFolder="$(ModelLiveTreeDir)" />
+    <Delete Condition="'$(_Export)' == 'true'" Files="$(ModelLiveDir)tree.zip" />
+    <WriteLinesToFile Condition="'$(_Export)' == 'true'" File="$(ModelLiveDir)commit.txt" Lines="$(_LiveSha)" Overwrite="true" />
+    <Message Condition="'$(_Export)' == 'true'" Importance="high" Text="[$(ModelName)] exported live $(ModelBranch) @ $(_LiveSha.Substring(0, 7)) from $(_RepoDir)" />
+
+    <PropertyGroup Condition="'$(_Why)' == ''">
+      <_Mode>live</_Mode>
+      <_Commit>$(_LiveSha)</_Commit>
+    </PropertyGroup>
+    <Message Condition="'$(_Mode)' == 'frozen'" Importance="high" Text="[$(ModelName)] building the frozen snapshot: $(_Why)" />
+
+    <!-- Swap the static frozen items for the chosen tree. -->
+    <PropertyGroup Condition="'$(_Mode)' == 'live'">
+      <ModelSourceDir>$(ModelLiveTreeDir)</ModelSourceDir>
+      <_NewCoreDir>$(ModelLiveTreeDir)$(ModelCoreRel)</_NewCoreDir>
+    </PropertyGroup>
+    <ItemGroup Condition="'$(_Mode)' == 'live'">
+      <Compile Remove="$(ModelCoreDir)**/*.cs" />
+      <None Remove="$(ModelFrozenDir)$(ModelDataRel)**/*" />
+      <Compile Include="$(_NewCoreDir)**/*.cs" Exclude="$(_NewCoreDir)bin/**;$(_NewCoreDir)obj/**;@(ModelHarnessExclude->'$(_NewCoreDir)%(Identity)')" />
+      <_LiveData Include="$(ModelLiveTreeDir)$(ModelDataRel)**/*" />
+      <None Include="@(_LiveData)" Link="data/%(_LiveData.RecursiveDir)%(_LiveData.Filename)%(_LiveData.Extension)" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+    <PropertyGroup>
+      <ModelCoreDir Condition="'$(_Mode)' == 'live'">$(_NewCoreDir)</ModelCoreDir>
+    </PropertyGroup>
+
+    <!-- Optional: embed + copy a data folder that lives inside Core (v2 layout: Data/*.json). -->
+    <ItemGroup Condition="'$(ModelEmbedDataRel)' != ''">
+      <_EmbedData Include="$(ModelCoreDir)$(ModelEmbedDataRel)*.json" />
+      <EmbeddedResource Include="@(_EmbedData)" LogicalName="$(ModelEmbedLogicalPrefix)%(_EmbedData.Filename)%(_EmbedData.Extension)" />
+      <None Include="@(_EmbedData)" Link="Data/%(_EmbedData.Filename)%(_EmbedData.Extension)" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+
+    <!-- A change of source (mode or commit) must recompile even if the new files look older than the last build. -->
+    <PropertyGroup>
+      <_Sig>$(_Mode):$(_Commit)</_Sig>
+      <_SigFile>$(IntermediateOutputPath)model.sig</_SigFile>
+      <_OldSig Condition="Exists('$(_SigFile)')">$([System.IO.File]::ReadAllText('$(_SigFile)').Trim())</_OldSig>
+    </PropertyGroup>
+    <Delete Condition="'$(_OldSig)' != '$(_Sig)'" Files="@(IntermediateAssembly)" />
+    <WriteLinesToFile Condition="'$(_OldSig)' != '$(_Sig)'" File="$(_SigFile)" Lines="$(_Sig)" Overwrite="true" />
+
+    <!-- What was built, for `SandSim.Runner list` and the app: build.json next to the plugin dll. -->
+    <PropertyGroup>
+      <_RepoJson>$(_RepoDir.Replace('\', '/'))</_RepoJson>
+      <_BuildJson>{ "mode": "$(_Mode)", "commit": "$(_Commit)", "branch": "$(ModelBranch)", "repo": "$(_RepoJson)", "fallbackReason": "$(_Why)" }</_BuildJson>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(IntermediateOutputPath)build.json" Lines="$(_BuildJson)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <None Include="$(IntermediateOutputPath)build.json" Link="build.json" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
 </Project>

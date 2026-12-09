@@ -68,7 +68,8 @@ switch (args[0])
             var pr = Read(OverlayKind.Pressure);
             var de = sim.SupportedOverlays.Contains(OverlayKind.Pressure) ? Array.Empty<float>() : Read(OverlayKind.Density);
             var cur = new CellPhase[n];
-            CompositeViews.ComputePhases(phases, mat, pr, de, cur);
+            var tk = phases.UsesTemperature ? Read(OverlayKind.Temperature) : Array.Empty<float>();
+            CompositeViews.ComputePhases(phases, mat, pr, de, cur, tk);
             var counts = new int[4];
             foreach (var c in cur) counts[(int)c]++;
             int changed = 0;
@@ -97,7 +98,10 @@ switch (args[0])
     case "list":
         foreach (var entry in catalog.Entries)
         {
-            Console.WriteLine($"{entry.Name}  [{entry.DisplayName}{(entry.ShortCommit != null ? " @ " + entry.ShortCommit : "")}]{(entry.Problem != null ? "  UNAVAILABLE: " + entry.Problem : "")}");
+            Console.WriteLine($"{entry.Name}  [{entry.DisplayName}{(entry.SourceLabel != null ? " " + entry.SourceLabel : "")}]{(entry.Problem != null ? "  UNAVAILABLE: " + entry.Problem : "")}");
+            if (entry.Build is { } bi)
+                Console.WriteLine(bi.IsLive ? $"  built from {bi.Repo} branch {bi.Branch}, tip {bi.Commit}"
+                    : $"  built from the frozen snapshot {bi.Commit}" + (string.IsNullOrEmpty(bi.FallbackReason) ? "" : $" (live not used: {bi.FallbackReason})"));
             if (entry.Problem != null) continue;
             using var m = catalog.Load(entry);
             var scenes = SceneCatalog.Build(m.Harness, entry, neutral, RunnerHost.OfficialScenes());
@@ -180,7 +184,7 @@ switch (args[0])
                 Scenario = scenario,
                 Runs = I("--runs", 30), Warmup = I("--warmup", 3), Seed = I("--seed", 1), Threads = threads,
                 Parallel = I("--parallel", 0), Battle = I("--battle", 0),
-                OutDir = outDir, ModelLabel = entry.DisplayName + (entry.ShortCommit != null ? " @ " + entry.ShortCommit : ""),
+                OutDir = outDir, ModelLabel = entry.DisplayName + (entry.SourceLabel != null ? " " + entry.SourceLabel : ""),
                 Log = Console.WriteLine,
             };
             var summary = BenchRunner.Run(opts);

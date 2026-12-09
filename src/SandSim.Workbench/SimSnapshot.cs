@@ -40,6 +40,8 @@ public sealed class SimSnapshot
     public float[]? GasPressureField { get; init; }
     /// <summary>Density overlay, captured only for the Game / Phase views when Pressure is unsupported.</summary>
     public float[]? GasDensityField { get; init; }
+    /// <summary>Temperature overlay (K), captured for the Game / Phase views (v2-style material tables decide phase by temperature).</summary>
+    public float[]? TemperatureField { get; init; }
     public IReadOnlyList<DebugRect> Rects { get; init; } = Array.Empty<DebugRect>();
 
     public IReadOnlyList<EventStatus> Events { get; init; } = Array.Empty<EventStatus>();

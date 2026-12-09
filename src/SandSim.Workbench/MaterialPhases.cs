@@ -31,6 +31,13 @@ public sealed class MaterialPhaseTable
 
     private CellPhase[] _base = Array.Empty<CellPhase>();
     private bool[] _fromFile = Array.Empty<bool>();
+    // Materials whose entry has no "phase" but has meltK / boilK (the v2 schema): the sim decides the state from
+    // temperature, so the Material overlay also reports gas species (nitrogen, ...) as ordinary material ids.
+    private (double Melt, double Boil)[] _thermal = Array.Empty<(double, double)>();
+    private bool[] _hasThermal = Array.Empty<bool>();
+
+    /// <summary>True when the model's materials.json gives melt / boil points instead of phases, so cell phase needs the Temperature overlay.</summary>
+    public bool UsesTemperature { get; private set; }
 
     /// <summary>materials.json the phases were read from, or null (name guess only).</summary>
     public string? SourceFile { get; private set; }
@@ -39,17 +46,19 @@ public sealed class MaterialPhaseTable
     {
         var t = new MaterialPhaseTable();
         Dictionary<string, string?> file = new(StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, (double, double)> thermal = new(StringComparer.OrdinalIgnoreCase);
         if (model?.PluginPath != null)
         {
             string pluginDir = Path.GetDirectoryName(Path.GetFullPath(model.PluginPath)) ?? "";
             foreach (var p in new[]
                      {
                          Path.Combine(pluginDir, "data", "materials.json"),
+                         Path.Combine(pluginDir, "Data", "materials.json"), // v2 layout (Core/Data)
                          Path.Combine(pluginDir, "..", "..", "..", "..", "source", "data", "materials.json"),
                      })
             {
                 if (!File.Exists(p)) continue;
-                try { file = ReadFile(p); t.SourceFile = Path.GetFullPath(p); break; }
+                try { (file, thermal) = ReadFile(p); t.SourceFile = Path.GetFullPath(p); break; }
                 catch (Exception) { /* unreadable table: fall back to names */ }
             }
         }
@@ -58,6 +67,8 @@ public sealed class MaterialPhaseTable
         foreach (var m in materials) n = Math.Max(n, m.Id + 1);
         t._base = new CellPhase[n];
         t._fromFile = new bool[n];
+        t._thermal = new (double, double)[n];
+        t._hasThermal = new bool[n];
         foreach (var m in materials)
         {
             if (m.Id < 0) continue;
@@ -66,6 +77,7 @@ public sealed class MaterialPhaseTable
             {
                 if (ParsePhase(f) is { } p) { phase = p; t._fromFile[m.Id] = true; }
             }
+            else if (thermal.TryGetValue(m.Name.Trim(), out var th)) { t._thermal[m.Id] = th; t._hasThermal[m.Id] = true; t.UsesTemperature = true; }
             t._base[m.Id] = phase;
         }
         return t;
@@ -84,10 +96,16 @@ public sealed class MaterialPhaseTable
     /// cryogenic lox / lh2 cells at 293 K, which would wrongly read as gas above their boiling points, and neither
     /// turns melted solids into liquid cells.
     /// </summary>
-    public CellPhase PhaseOf(float material, float pressure, float gasDensity)
+    public CellPhase PhaseOf(float material, float pressure, float gasDensity, float temperature = float.NaN)
     {
         int id = float.IsNaN(material) || material <= 0 ? 0 : (int)material;
         CellPhase b = id == 0 ? CellPhase.Vacuum : BasePhase(id);
+        // v2-style table (melt / boil points, no phase): the state follows the cell temperature.
+        if (id != 0 && (uint)id < (uint)_hasThermal.Length && _hasThermal[id] && float.IsFinite(temperature))
+        {
+            var (melt, boil) = _thermal[id];
+            return temperature < melt ? CellPhase.Solid : temperature < boil ? CellPhase.Liquid : CellPhase.Gas;
+        }
         if (b == CellPhase.Vacuum)
             return IsGas(pressure) || IsGasDensity(gasDensity) ? CellPhase.Gas : CellPhase.Vacuum;
         return b;
@@ -114,30 +132,35 @@ public sealed class MaterialPhaseTable
         return CellPhase.Solid;
     }
 
-    private static Dictionary<string, string?> ReadFile(string path)
+    private static (Dictionary<string, string?>, Dictionary<string, (double, double)>) ReadFile(string path)
     {
         using var doc = JsonDocument.Parse(File.ReadAllText(path), new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
         var map = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
-        Walk(doc.RootElement, map);
-        return map;
+        var thermal = new Dictionary<string, (double, double)>(StringComparer.OrdinalIgnoreCase);
+        Walk(doc.RootElement, map, thermal);
+        return (map, thermal);
     }
 
-    private static void Walk(JsonElement e, Dictionary<string, string?> map)
+    private static void Walk(JsonElement e, Dictionary<string, string?> map, Dictionary<string, (double, double)> thermal)
     {
         if (e.ValueKind == JsonValueKind.Array)
         {
-            foreach (var c in e.EnumerateArray()) Walk(c, map);
+            foreach (var c in e.EnumerateArray()) Walk(c, map, thermal);
             return;
         }
         if (e.ValueKind != JsonValueKind.Object) return;
         string? name = null, phase = null;
+        double melt = double.NaN, boil = double.NaN;
         foreach (var p in e.EnumerateObject())
         {
-            if (p.Value.ValueKind is JsonValueKind.Object or JsonValueKind.Array) { Walk(p.Value, map); continue; }
+            if (p.Value.ValueKind is JsonValueKind.Object or JsonValueKind.Array) { Walk(p.Value, map, thermal); continue; }
             if (p.NameEquals("name") && p.Value.ValueKind == JsonValueKind.String) name = p.Value.GetString();
             else if (p.NameEquals("phase") && p.Value.ValueKind == JsonValueKind.String) phase = p.Value.GetString();
+            else if (p.NameEquals("meltK") && p.Value.ValueKind == JsonValueKind.Number) melt = p.Value.GetDouble();
+            else if (p.NameEquals("boilK") && p.Value.ValueKind == JsonValueKind.Number) boil = p.Value.GetDouble();
         }
         // Only material entries carry a phase; skip gas-species blocks such as "air": { molarMass ... }.
         if (!string.IsNullOrWhiteSpace(name) && phase != null) map[name.Trim()] = phase;
+        else if (!string.IsNullOrWhiteSpace(name) && double.IsFinite(melt) && double.IsFinite(boil)) thermal[name.Trim()] = (melt, boil);
     }
 }

@@ -553,7 +553,7 @@ public sealed class SimSession : IDisposable
             else { _sceneKey = target.Key; AfterLoad(null); }
         }
         else AfterLoad(null);
-        string commit = entry.ShortCommit != null ? $" @ {entry.ShortCommit}" : "";
+        string commit = entry.SourceLabel != null ? $" [{entry.SourceLabel}]" : "";
         _status = $"Loaded {entry.DisplayName}{commit}. " + (note != null ? note + " " : "") + _status;
     }
 
@@ -604,7 +604,7 @@ public sealed class SimSession : IDisposable
             if (!sim.ReadOverlay(OverlayKind.Material, mat)) Array.Fill(mat, 0f);
             var kind = (OverlayKind)_overlay;
             float[]? field;
-            float[]? gasP = null, gasD = null;
+            float[]? gasP = null, gasD = null, gasT = null;
             if (CompositeViews.IsComposite(kind))
             {
                 field = mat;
@@ -616,6 +616,7 @@ public sealed class SimSession : IDisposable
                 }
                 gasP = Read(OverlayKind.Pressure);
                 if (gasP == null) gasD = Read(OverlayKind.Density);
+                gasT = Read(OverlayKind.Temperature);
             }
             else if (kind == OverlayKind.Material) field = mat;
             else
@@ -672,6 +673,7 @@ public sealed class SimSession : IDisposable
                 Field = field,
                 GasPressureField = gasP,
                 GasDensityField = gasD,
+                TemperatureField = gasT,
                 Rects = rects,
                 Events = events,
                 Audit = sim.ReadAudit(),

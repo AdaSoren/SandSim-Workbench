@@ -1,0 +1,14 @@
+{
+  "name": "claude-code-v2",
+  "displayName": "Claude Code v2",
+  "harnessName": "sandsim-v2",
+  "assembly": "SandSim.Model.ClaudeCodeV2",
+  "harnessType": "SandSim.Core.SandSimHarness",
+  "sourceRepo": "../claude-code-v2",
+  "branch": "model/claude-code-v2",
+  "commit": "ea78a408b6dc5819f541276355ccb94d1f6af7f5",
+  "scoredCommit": "ea78a408b6dc5819f541276355ccb94d1f6af7f5",
+  "canvasScene": "plate",
+  "workbenchScenes": [],
+  "notes": "v2 run (finished 9 Dec 2026, last commit ea78a40). Implements the v2 contract natively (official metre scenes, bodies, component health). Snapshot is the whole run."
+}

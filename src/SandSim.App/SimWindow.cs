@@ -360,8 +360,9 @@ public sealed partial class SimWindow : SDL3Window
         if (!f.Overlays.TryGetValue(OverlayKind.Material, out var mat) || mat.Length < n) return false;
         f.Overlays.TryGetValue(OverlayKind.Pressure, out var p);
         f.Overlays.TryGetValue(OverlayKind.Density, out var d);
+        f.Overlays.TryGetValue(OverlayKind.Temperature, out var tf);
         CompositeViews.ComputePhases(Phases, mat, p ?? ReadOnlySpan<float>.Empty, p == null ? d ?? ReadOnlySpan<float>.Empty : ReadOnlySpan<float>.Empty,
-            dest.AsSpan(0, n));
+            dest.AsSpan(0, n), tf ?? ReadOnlySpan<float>.Empty);
         return true;
     }
 
@@ -370,22 +371,25 @@ public sealed partial class SimWindow : SDL3Window
         int n = g.CellCount;
         var mat = FrameOverlay(frame, _sim, OverlayKind.Material, _sim.MaterialField);
         if (mat.Length < n) mat = _sim.MaterialField;
-        ReadOnlySpan<float> p, d;
+        ReadOnlySpan<float> p, d, tmp;
         if (frame != null)
         {
             frame.Overlays.TryGetValue(OverlayKind.Pressure, out var fp);
             frame.Overlays.TryGetValue(OverlayKind.Density, out var fd);
+            frame.Overlays.TryGetValue(OverlayKind.Temperature, out var ft);
+            tmp = ft ?? ReadOnlySpan<float>.Empty;
             p = fp ?? ReadOnlySpan<float>.Empty;
             d = fp == null ? fd ?? ReadOnlySpan<float>.Empty : ReadOnlySpan<float>.Empty;
         }
         else
         {
+            tmp = _sim.TemperatureField ?? ReadOnlySpan<float>.Empty;
             p = _sim.GasPressureField ?? ReadOnlySpan<float>.Empty;
             d = _sim.GasPressureField == null ? _sim.GasDensityField ?? ReadOnlySpan<float>.Empty : ReadOnlySpan<float>.Empty;
         }
         if (_phaseBuf.Length < n) { _phaseBuf = new CellPhase[n]; _prevPhaseBuf = new CellPhase[n]; }
         var cur = _phaseBuf.AsSpan(0, n);
-        CompositeViews.ComputePhases(Phases, mat, p, d, cur);
+        CompositeViews.ComputePhases(Phases, mat, p, d, cur, tmp);
 
         ReadOnlySpan<CellPhase> prev = ReadOnlySpan<CellPhase>.Empty;
         if (kind == OverlayKind.Phase)
@@ -540,19 +544,20 @@ public sealed partial class SimWindow : SDL3Window
     private string CompositeHover(int i, FrameSnapshot? frame)
     {
         static float At(ReadOnlySpan<float> a, int i) => (uint)i < (uint)a.Length ? a[i] : float.NaN;
-        ReadOnlySpan<float> mat, p;
+        ReadOnlySpan<float> mat, p, tmp;
         if (frame != null)
         {
             frame.Overlays.TryGetValue(OverlayKind.Material, out var fm);
             frame.Overlays.TryGetValue(OverlayKind.Pressure, out var fp);
-            mat = fm; p = fp;
+            frame.Overlays.TryGetValue(OverlayKind.Temperature, out var ft);
+            mat = fm; p = fp; tmp = ft;
         }
         else
         {
-            mat = _sim.MaterialField; p = _sim.GasPressureField;
+            mat = _sim.MaterialField; p = _sim.GasPressureField; tmp = _sim.TemperatureField;
         }
         float m = At(mat, i);
-        var ph = Phases.PhaseOf(m, At(p, i), float.NaN);
+        var ph = Phases.PhaseOf(m, At(p, i), float.NaN, At(tmp, i));
         string s = $"material {MaterialName(float.IsNaN(m) ? 0 : (int)m)}  phase {ph.ToString().ToLowerInvariant()}";
         if (ph == CellPhase.Gas && float.IsFinite(At(p, i))) s += $"  {At(p, i):G4} Pa";
         if (_overlay == OverlayKind.Phase && (uint)i < (uint)_phaseBuf.Length && PreviousPhase(i) is { } pp && pp != _phaseBuf[i])
@@ -724,21 +729,31 @@ public sealed partial class SimWindow : SDL3Window
         }
     }
 
+    private static string DescribeModel(ModelEntry e)
+    {
+        if (e.Manifest == null) return "Built-in stub harness: drives the tools, no physics.";
+        var b = e.Build;
+        string src = b == null ? "build source unknown (rebuild the plugin)"
+            : b.IsLive ? $"LIVE: branch {b.Branch} tip {e.ShortCommit} of {b.Repo}"
+            : $"FROZEN snapshot {e.ShortCommit} (models/{e.Name}/source)" + (string.IsNullOrEmpty(b.FallbackReason) ? "" : $"; live not used: {b.FallbackReason}");
+        return src + (e.Manifest.Notes != null ? "\n" + e.Manifest.Notes : "");
+    }
+
     private void DrawModelCombo()
     {
         var current = _sim.Model;
-        string preview = current == null ? "(none loaded)" : current.DisplayName + (current.ShortCommit != null ? $" @ {current.ShortCommit}" : "");
+        string preview = current == null ? "(none loaded)" : current.DisplayName + (current.SourceLabel != null ? $"  [{current.SourceLabel}]" : "");
         if (ImGui.BeginCombo("Model", preview))
         {
             foreach (var e in _session.Catalog.Entries)
             {
-                string label = e.DisplayName + (e.ShortCommit != null ? $"  @ {e.ShortCommit}" : "") + (e.Problem != null ? "  (not built)" : "");
+                string label = e.DisplayName + (e.SourceLabel != null ? $"  [{e.SourceLabel}]" : "") + (e.Problem != null ? "  (not built)" : "");
                 if (e.Problem != null) ImGui.BeginDisabled();
                 if (ImGui.Selectable(label + "##model" + e.Name, current == e) && current != e)
                     SwitchModel(e);
                 if (e.Problem != null) ImGui.EndDisabled();
                 if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-                    ImGui.SetTooltip(e.Problem ?? e.Manifest?.Notes ?? "Built-in stub harness: drives the tools, no physics.");
+                    ImGui.SetTooltip(e.Problem ?? DescribeModel(e));
             }
             ImGui.EndCombo();
         }
