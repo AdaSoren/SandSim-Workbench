@@ -712,6 +712,8 @@ public sealed partial class SimWindow : SDL3Window
 
     private void DrawBusyIndicator()
     {
+        // Always draws the same four lines and a separator, so the controls below never move
+        // when the busy state flickers on and off (a moving button can't be clicked).
         var busy = _session.Busy;
         int pending = _session.PendingRequests;
         if (busy is { } b && b.Elapsed.TotalSeconds >= 0.25)
@@ -719,14 +721,18 @@ public sealed partial class SimWindow : SDL3Window
             float pulse = 0.6f + 0.4f * (float)Math.Abs(Math.Sin(_wall.Elapsed.TotalSeconds * 3));
             ImGui.TextColored(new Vector4(1f, 0.75f * pulse, 0.2f, 1f), $"SIM BUSY {b.Elapsed.TotalSeconds:F1} s: {b.Label}");
             if (pending > 0) ImGui.TextColored(new Vector4(1f, 0.75f, 0.3f, 1f), $"{pending} request(s) queued behind it.");
+            else ImGui.TextDisabled(" ");
             ImGui.TextDisabled("Model code can't be cancelled; it finishes, then queued requests run.");
             ImGui.TextDisabled("The view shows the last snapshot until then.");
-            ImGui.Separator();
         }
-        else if (pending > 0)
+        else
         {
-            ImGui.TextDisabled($"{pending} request(s) queued.");
+            ImGui.TextDisabled("Sim idle.");
+            ImGui.TextDisabled(pending > 0 ? $"{pending} request(s) queued." : " ");
+            ImGui.TextDisabled(" ");
+            ImGui.TextDisabled(" ");
         }
+        ImGui.Separator();
     }
 
     private static string DescribeModel(ModelEntry e)
