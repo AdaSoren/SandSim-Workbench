@@ -1,0 +1,34 @@
+{
+  "name": "planet-city-big-hit",
+  "description": "Multi-scale, cross-scale hit: a 1 m x 10 cm steel rod at orbital speed (7.8 km/s), 65 degrees below horizontal, into the roof of tower A (24 m concrete, five floors) on the planet-city scene. Its path crosses roof, floors, the far wall and the street into regolith and 5 m crust blocks: centimetre particles inside metre buildings on tens-of-metre blocks.",
+  "scene": "planet-city",
+  "expect": "Refinement follows the rod from roof to ground and spreads into the crust; the live-particle cap (250 000 on Claude Code v2) may be the limit. Mass conserved; the far planet stays at base cells.",
+  "durationS": 0.02,
+  "stepDtS": 0.0005,
+  "sampleIntervalS": 0.0005,
+  "snapshotTimesS": [0, 0.002, 0.005, 0.01, 0.02],
+  "snapshotOverlays": ["material", "temperature", "pressure", "damage", "componentId", "bodyId"],
+  "ranges": {
+    "temperature": [250, 5000],
+    "pressure": [100, 5000000]
+  },
+  "writeEventFrames": true,
+  "maxSimTimeS": 0.5,
+  "events": [
+    {
+      "type": "projectile",
+      "name": "rod",
+      "atTimeS": 0,
+      "shape": "rectangle",
+      "material": "steel",
+      "lengthM": 1.0,
+      "widthM": 0.1,
+      "speedMs": 7800,
+      "directionDeg": -65,
+      "targetXM": 31.5,
+      "targetYM": 56.0,
+      "start": "distanceBeforeTarget",
+      "startDistanceM": 5.0
+    }
+  ]
+}
