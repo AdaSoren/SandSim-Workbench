@@ -280,6 +280,7 @@ public sealed class SimSession : IDisposable
             }
             if (ok)
             {
+                lock (_launched) _launched.Add(id);
                 _timeline.Recording = true;
                 _timeline.CaptureStep(sim);
                 _timeline.CaptureHarnessEnds(sim);
@@ -288,6 +289,14 @@ public sealed class SimSession : IDisposable
             return (ok, id, err);
         });
     }
+
+    private readonly HashSet<int> _launched = new();
+
+    /// <summary>
+    /// Ids of events launched through <see cref="Launch"/> since the scene was loaded (as opposed to events the sim
+    /// spawns itself, e.g. v2 secondary impacts of debris bodies, or scenario events).
+    /// </summary>
+    public int[] LaunchedEventIds { get { lock (_launched) return _launched.ToArray(); } }
 
     /// <summary>Projectiles launched since the scene was loaded (workbench prediction, not sim data).</summary>
     public ProjectileTrack[] Tracks { get { lock (_tracks) return _tracks.ToArray(); } }
@@ -465,14 +474,76 @@ public sealed class SimSession : IDisposable
 
     private ISimHarness RequireSim() => _model?.Harness ?? throw new InvalidOperationException("No model loaded.");
 
-    /// <summary>While an event is in flight, take no more than <see cref="EventFrameStep"/> so the timeline can record it.</summary>
+    /// <summary>
+    /// While an event is in flight, take no more than the event frame step so the timeline can record it: the
+    /// per-event step if one is set for that event, else <see cref="EventFrameStep"/>, refined by
+    /// <see cref="AdaptiveStep"/> near each event's start. The smallest over the active events wins.
+    /// </summary>
     private double EventAwareDt(double dt, ISimHarness sim)
     {
         if (!HasActiveEvent(sim.Events)) return dt;
-        dt = Math.Min(dt, EventFrameStep);
+        dt = Math.Min(dt, EventStepCap(sim.Events, sim.SimTime));
         if (ApproachCellsPerFrame > 0 && ApproachCap(sim.SimTime) is double cap) dt = Math.Min(dt, cap);
         return dt;
     }
+
+    /// <summary>The recording step cap for the active events at <paramref name="simTime"/> (∞ when none is active).</summary>
+    public double EventStepCap(IEnumerable<EventStatus> events, double simTime)
+    {
+        double global = EventFrameStep, best = double.PositiveInfinity;
+        var adaptive = AdaptiveStep;
+        foreach (var e in events)
+        {
+            if (!IsEventActive(e.State)) continue;
+            double step = _eventSteps.TryGetValue(e.Id, out double own) && own > 0 ? own : global;
+            if (adaptive.Enabled)
+                step = adaptive.Cap(simTime - EventStartForDensity(e), step);
+            best = Math.Min(best, step);
+        }
+        return best;
+    }
+
+    /// <summary>Where an event "starts" for adaptive density: predicted contact for a projectile, else T0.</summary>
+    private double EventStartForDensity(EventStatus e)
+    {
+        lock (_tracks)
+            foreach (var t in _tracks)
+                if (t.EventId == e.Id && t.HitsSomething) return t.LaunchTimeS + t.ContactAfterS;
+        return double.IsFinite(e.T0) ? e.T0 : 0;
+    }
+
+    private double _recordTailUntil = double.NegativeInfinity, _lastTailCapture;
+    private double _recordAfterS, _recordAfterStepS = 0.005;
+
+    /// <summary>
+    /// Keep recording timeline frames for this much sim time after the last active event settles (settling, venting,
+    /// debris drifting: what the slow layer does once the event has handed off). 0 = stop when the events stop (default).
+    /// Frames come from whatever steps run (Play, Step); see <see cref="RecordAfterEventsStepS"/>.
+    /// </summary>
+    public double RecordAfterEventsS { get => Volatile.Read(ref _recordAfterS); set => Volatile.Write(ref _recordAfterS, Math.Max(0, value)); }
+
+    /// <summary>Minimum sim time between frames recorded after the events (default 5 ms), so a fast Play doesn't flood the budget.</summary>
+    public double RecordAfterEventsStepS { get => Volatile.Read(ref _recordAfterStepS); set => Volatile.Write(ref _recordAfterStepS, Math.Max(0, value)); }
+
+    private readonly ConcurrentDictionary<int, double> _eventSteps = new();
+    private Animation.AdaptiveFrameStep _adaptive = Animation.AdaptiveFrameStep.Off;
+
+    /// <summary>Adaptive recording density (finer frames at event starts). Off by default.</summary>
+    public Animation.AdaptiveFrameStep AdaptiveStep
+    {
+        get => Volatile.Read(ref _adaptive);
+        set => Volatile.Write(ref _adaptive, value ?? Animation.AdaptiveFrameStep.Off);
+    }
+
+    /// <summary>Per-event frame step (replaces <see cref="EventFrameStep"/> for that event). 0 or less clears it.</summary>
+    public void SetEventFrameStep(int eventId, double stepS)
+    {
+        if (stepS > 0) _eventSteps[eventId] = Math.Max(1e-9, stepS);
+        else _eventSteps.TryRemove(eventId, out _);
+    }
+
+    /// <summary>Per-event frame step if one is set.</summary>
+    public double? GetEventFrameStep(int eventId) => _eventSteps.TryGetValue(eventId, out double s) ? s : null;
 
     private double? ApproachCap(double simTime)
     {
@@ -489,11 +560,26 @@ public sealed class SimSession : IDisposable
         _lastStepWall = Stopwatch.GetElapsedTime(t0).TotalSeconds;
         RecordAudit();
         bool after = HasActiveEvent(sim.Events);
+        double tail = RecordAfterEventsS;
+        if (before && !after) { _recordTailUntil = tail > 0 ? sim.SimTime + tail : double.NegativeInfinity; _lastTailCapture = sim.SimTime; }
+        bool inTail = !before && !after && sim.SimTime <= _recordTailUntil + 1e-12;
         if (before || after)
         {
-            _timeline.Recording = after;
+            _timeline.Recording = after || _recordTailUntil > sim.SimTime;
             _timeline.CaptureStep(sim);
             _timeline.CaptureHarnessEnds(sim);
+        }
+        else if (inTail)
+        {
+            // Settling / venting after the events: keep recording, at most one frame per RecordAfterEventsStepS.
+            bool last = sim.SimTime >= _recordTailUntil - 1e-12;
+            if (last || sim.SimTime - _lastTailCapture >= RecordAfterEventsStepS - 1e-12)
+            {
+                _timeline.CaptureStep(sim);
+                _lastTailCapture = sim.SimTime;
+            }
+            _timeline.Recording = !last;
+            if (last) _recordTailUntil = double.NegativeInfinity;
         }
         else if (_timeline.Recording)
         {
@@ -579,6 +665,9 @@ public sealed class SimSession : IDisposable
         lock (_auditLock) _auditLog.Clear();
         _timeline.Clear();
         lock (_tracks) _tracks.Clear();
+        lock (_launched) _launched.Clear();
+        _eventSteps.Clear(); // event ids start again in a fresh scene
+        _recordTailUntil = double.NegativeInfinity;
         RecordAudit();
         if (sim.SuggestedDt > 0) StepDt = sim.SuggestedDt;
         _status = report != null ? $"Scene loaded: {report}." : $"Scene '{_sceneKey}' loaded.";

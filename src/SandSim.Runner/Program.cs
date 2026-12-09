@@ -17,7 +17,7 @@ using SandSim.Workbench;
 
 if (args.Length == 0 || args[0] is "-h" or "--help" or "help")
 {
-    Console.WriteLine("Usage:\n  SandSim.Runner run <scenario.json> [--out DIR] [--model NAME] [--fail-on-audit]\n  SandSim.Runner bench <scenario.json> [--scene S] [--model NAME] [--runs N] [--warmup N] [--seed N] [--threads N|off] [--parallel N] [--battle N] [--out DIR]\n  SandSim.Runner list\n  SandSim.Runner views [--model NAME] [--scene S] [--steps N] [--dt S] [--out DIR]   PNGs of the material, pressure, Game and Phase views\n  SandSim.Runner smoke [--model NAME] [--steps N]\n  SandSim.Runner example projectile|laser|blast|scenario\n\n--harness is accepted as an alias of --model. Models: stub plus models/*/model.json.");
+    Console.WriteLine("Usage:\n  SandSim.Runner run <scenario.json> [--out DIR] [--model NAME] [--fail-on-audit]\n  SandSim.Runner bench <scenario.json> [--scene S] [--model NAME] [--runs N] [--warmup N] [--seed N] [--threads N|off] [--parallel N] [--battle N] [--out DIR]\n  SandSim.Runner list\n  SandSim.Runner views [--model NAME] [--scene S] [--steps N] [--dt S] [--out DIR]   PNGs of the material, pressure, Game and Phase views\n  SandSim.Runner smoke [--model NAME] [--steps N]\n  SandSim.Runner anim --model NAME (--scene S | --scenario FILE) [--spec anim.json] [--out DIR] [--name N] [--width W --height H --fps 30|60] [--target S] [--max-sim S] [--wall-cap S] [--fine S --fine-span S | --no-adaptive] [--budget N] [--mem-mb MB] [--after S] [--overlay K] [--gif] [--stills 0.2,0.5]\n  SandSim.Runner example projectile|laser|blast|scenario\n\n--harness is accepted as an alias of --model. Models: stub plus models/*/model.json.");
     return 0;
 }
 
@@ -159,6 +159,40 @@ switch (args[0])
         if (Opt("--after") is string af) o.After = int.Parse(af);
         Console.Write(Probe.Run(catalog, neutral, o));
         return 0;
+    }
+
+    case "anim":
+    {
+        // Record an event headless and render it as an animation (PNG sequence + MP4 [+ GIF] + stills).
+        var o = new AnimCommand.Options();
+        double D(string s) => double.Parse(s, System.Globalization.CultureInfo.InvariantCulture);
+        o.Model = Opt("--model", "--harness") ?? o.Model;
+        o.Scene = Opt("--scene");
+        o.Scenario = Opt("--scenario");
+        o.SpecPath = Opt("--spec");
+        o.Out = Opt("--out") ?? o.Out;
+        o.Name = Opt("--name") ?? o.Name;
+        if (Opt("--width") is string w) o.Width = int.Parse(w);
+        if (Opt("--height") is string h) o.Height = int.Parse(h);
+        if (Opt("--fps") is string f) o.Fps = int.Parse(f);
+        if (Opt("--target") is string tg) o.TargetS = D(tg);
+        if (Opt("--max-sim") is string ms) o.MaxSimS = D(ms);
+        if (Opt("--wall-cap") is string wc) o.WallCapS = D(wc);
+        if (Opt("--frame-step") is string fs) o.FrameStepS = D(fs);
+        if (Opt("--budget") is string bu) o.FrameBudget = int.Parse(bu);
+        if (Opt("--mem-mb") is string mm) o.MemoryMb = int.Parse(mm);
+        if (Opt("--after") is string af) o.AfterS = D(af);
+        if (Opt("--fine") is string fi) o.FineStepS = D(fi);
+        if (Opt("--fine-span") is string fsp) o.FineSpanS = D(fsp);
+        if (Array.IndexOf(args, "--no-adaptive") > 0) { o.FineStepS = null; o.FineSpanS = null; }
+        if (Opt("--speed") is string sp) o.Speed = D(sp);
+        if (Opt("--tx") is string tx) o.TargetX = D(tx);
+        if (Opt("--ty") is string ty) o.TargetY = D(ty);
+        if (Opt("--dir") is string dr) o.DirDeg = D(dr);
+        if (Opt("--overlay") is string ov) o.Overlay = Enum.Parse<OverlayKind>(ov, ignoreCase: true);
+        if (Opt("--stills") is string st) o.Stills = st.Split(',').Select(D).ToArray();
+        o.Gif = Array.IndexOf(args, "--gif") > 0;
+        return AnimCommand.Run(catalog, neutral, o, Console.Out);
     }
 
     case "bench":

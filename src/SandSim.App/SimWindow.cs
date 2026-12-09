@@ -133,6 +133,7 @@ public sealed partial class SimWindow : SDL3Window
         _session.ViewFrame = _viewEventId > 0 ? (_viewEventId, _viewWhich) : null;
         if (!_viewingTimeline && _session.SelectedCell != _selectedCell) _session.SelectedCell = _selectedCell;
         AdvanceTimelinePlayback();
+        ShotScript();
     }
 
     public override void Render()
@@ -149,6 +150,7 @@ public sealed partial class SimWindow : SDL3Window
         DrawTimelinePanel();
         DrawAuditPanel();
         DrawComponentsPanel();
+        DrawAnimationPanel();
     }
 
     public override void HandleEvent(SDL.Event ev)
@@ -165,6 +167,7 @@ public sealed partial class SimWindow : SDL3Window
 
     public override void Dispose()
     {
+        DisposeAnimation();
         _viewport.Dispose();
         _session.Dispose();
         base.Dispose();

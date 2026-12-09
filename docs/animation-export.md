@@ -1,0 +1,224 @@
+# Event animation export
+
+Package one event, or a series of events, into a video where time slows down and speeds up, and where you can see and
+feel that it does. Recording happens in the Event timeline while the sim plays. The **Animation** window turns the
+recording into a clip with a time curve, previews it, and exports PNG frames plus MP4 (and GIF if you want one).
+
+```
+src/SandSim.Workbench/Animation/
+  TimeCurve.cs          rate keys -> video time <-> sim time (eased log-rate, holds), formatting
+  AnimationSpec.cs      the JSON spec: events/range, keys, look (render + effects), output
+  AnimationPresets.cs   EventMoment (where each event starts and ends) + the auto / constant presets
+  AnimationClip.cs      a spec resolved against a recording: range, frame sampling, body interpolation, crop
+  AnimationRenderer.cs  CPU renderer: cells, trails, outlines, bodies, slow-mo tint, HUD (readout, dial, scrub bar)
+  Canvas.cs             anti-aliased software canvas + 5x7 bitmap font
+  AnimationExporter.cs  parallel PNG render -> ffmpeg MP4 / GIF, plus animation.json and timing.csv
+  AdaptiveFrameStep.cs  finer recording at event starts
+src/SandSim.App/SimWindow.Animation.cs   the Animation window
+src/SandSim.Runner/AnimCommand.cs        `SandSim.Runner anim`: record headless and export
+```
+
+## In the app
+
+1. **Record.** Load a scene, aim, launch. In the **Event timeline** window, tick **Adaptive frame step** first if
+   you want smooth slow motion at the impact (see "Recording density" below). Then press **Play to end of event**.
+   The timeline records a frame after every outer step while an event is active.
+2. **Open the Animation window.** It opens with the app, or use **Animate...** in the Event timeline window.
+3. **Events and range.** Every event in the recording is listed with its launch, start and end. Tick the ones you
+   want (none ticked = all of them). The clip runs from the first launch minus **Lead** to the last end plus
+   **Tail**, clamped to what was recorded. **Explicit range** sets start and end by hand.
+   *Start* is predicted contact for a projectile (the workbench's straight-line prediction), or the first recorded
+   frame where the event is Running after being Pending. Otherwise it is T0.
+4. **Time curve.** The rate is sim seconds per video second: x0.001 plays 1 ms of sim in one second of video, and x10
+   plays 10 s.
+   - **Auto: slow at event starts, fast between** (the default). The **slow rate** (x0.001) runs from **Slow from**
+     (0.5 ms) before each start to **Slow for** (2 ms) after it. Then the rate ramps, eased over **Ramp to fast**
+     (10 ms of sim), to the fast rate for settling and venting. Before the next event it ramps back down. Quiet
+     stretches *between* events take about **Quiet gaps take** (0.75 s) of video. The settling after the last event
+     plays at the fast rate. With **Target length** (10 s) set, the fast
+     rate is solved so the clip lasts that long. The slow parts are never sped up to fit, so a clip can come out
+     longer than the target.
+     Slow motion goes to the events **you launched** by default, or to the first event if none was launched from
+     this session (e.g. scenario events). On v2, the model spawns its own events: one slug on ship-modular made 40
+     secondary "impact of body N" events for debris and crates within 1 s. Slowing down for each of those gave a
+     206 s clip. **Slow down for every event** (`auto.slowFor: "all"`) restores that behaviour. Every event still shows
+     on the scrub bar as a small tick.
+   - **Constant rate**: one rate for the whole clip.
+   - **Manual keys**: editing any key switches to this. Each key has a sim time (ms), a rate, an optional **hold**
+     (a freeze frame of that many video seconds) and an optional label. You can also use **Add key at playhead**,
+     **Hold 1 s at playhead** and **Fit to length** (scales every rate by one factor; holds keep their length).
+   - **Easing**: *smooth* (default) eases log(rate) between keys, so speed-ups and slow-downs feel like ramps with no
+     kink at a key. *log-linear* is an exponential ramp. *step* makes hard cuts.
+   - The plot shows log rate against video time, with keys as dots, event starts in yellow and the playhead in white.
+     Click or drag it to scrub.
+5. **Preview.** The image at the top comes from the same renderer as the export, at preview size, so it matches the
+   export frame for frame. Use Play/Pause, |< and the scrub slider, with Loop on or off. Below the image you see the
+   sim time, the rate, and which recorded frame(s) are being shown. An amber line warns when the recording has fewer
+   frames per video second than the output fps at that point, so the preview is holding or blending.
+6. **Look.**
+   - **Overlay**: follows the View panel by default (Material, Temperature, Game, Phase, etc.).
+   - **Between recorded frames**: *blend* (default) cross-fades cells and moves bodies smoothly between their
+     recorded positions. *hold* shows exactly the last recorded frame. *nearest* snaps to the closest one.
+   - **Framing**: *around the events* (default) covers the event outlines, the projectile path and the cells that
+     changed, plus a margin, grown to the output aspect. You can also pick *whole grid* or *manual* cells.
+   - **Effects** (each one can be switched off):
+     - **Rate readout**: big "x0.001", the sim time, and "1 s of video = 1.000 ms of sim".
+     - **Dial**: a log rate gauge from x0.0001 to x100 with a marker, plus a sim clock. The long hand turns once per
+       10 ms of sim and the short hand once per 1 s. In slow motion the hands crawl; when fast they smear into a blur
+       over the shutter.
+     - **Scrub bar**: coloured by rate (blue is slow, amber is fast, violet is a hold), with ticks at equal sim-time
+       steps placed at their video times. Ticks bunch up where the clip is fast and spread out where it is slow, so
+       the spacing shows the warp. Event starts are marked in yellow.
+     - **Trails**: bodies and the predicted projectile leave trails covering *rate × trail shutter* of sim time.
+       Matter that was not there at the clip start (debris, spray) leaves fading streaks from earlier recorded
+       frames. Trails are short and crisp in slow motion and long when fast.
+     - **Slow-mo tint**: a cool tint and a vignette that strengthen below x1 and are fully on at x0.001 or on a hold.
+     - **Event outlines**, **Bodies**, **Projectiles (predicted)**, **Title**.
+7. **Export.** Pick the resolution (480p to 4K, or custom) and 30 or 60 fps, set the folder and name, and choose MP4,
+   GIF and Keep PNG sequence. Then press **Export**. Rendering runs on worker threads, with a progress bar and
+   Cancel. The folder gets:
+   - `frames/frame_00000.png ...`: the PNG sequence;
+   - `<name>.mp4`: H.264 (libx264, yuv420p, CRF 18, faststart), and `<name>.gif` (palette, 640 px wide by default);
+   - `animation.json`: the spec as exported;
+   - `timing.csv`: per output frame, the video time, sim time, rate, hold flag, the recorded frames used and the
+     blend weight.
+   ffmpeg is `/usr/bin/ffmpeg` if present, else `ffmpeg` on PATH, or `output.ffmpeg` in the spec. The default folder
+   is `~/SandSimAnimations/<name>-<yyyyMMdd-HHmmss>/`.
+8. **Save spec / Load spec** keeps everything above as JSON. With an **auto** spec, loading it into a new recording
+   regenerates the keys for that recording. With a **manual** spec, the keys are used as saved (they are in sim
+   seconds, so they only make sense for a similar recording).
+
+## Headless
+
+```
+dotnet run --project src/SandSim.Runner -- anim --model claude-code-v2 --scenario scenarios/v2/ship/k2-2-cargo-slug.json \
+    --out ~/SandSimAnimations/demo --name demo --max-sim 1.0 --target 12 [--spec my-anim.json] [--fps 60] [--gif]
+```
+
+This loads the scene, launches the scenario's first event (or a default projectile with `--scene`), and plays to the
+end of the event with adaptive recording (`--fine 5e-5 --fine-span 3e-3`; turn it off with `--no-adaptive`). It stops
+at `--max-sim` seconds of sim or a `--wall-cap` of wall time. Then it exports and writes `still-N.png` at `--stills`
+fractions of the clip.
+
+UI check (dev): `xvfb-run -a dotnet run --project src/SandSim.App -- --model stub --shot out.png` launches a laser
+pulse, plays it out, opens the Animation window at 40 % of the clip, reads the window back to `out.png` and exits.
+This caught an ImGui assertion (`EnterReturnsTrue` on InputDouble) that unit tests can't reach.
+
+## Spec JSON
+
+```json
+{
+  "version": 1,
+  "name": "hull hit",
+  "eventIds": [1],                       // empty = all recorded events
+  "startSimS": null, "endSimS": null,    // null = from the events
+  "leadS": 0.001, "tailS": 0,
+  "easing": "smooth",                    // smooth | logLinear | step
+  "preset": "auto",                      // auto | constant | manual
+  "auto": { "slowRate": 0.001, "fastRate": 0.1, "slowLeadS": 0.0005, "slowSpanS": 0.002,
+            "rampS": 0.01, "gapVideoS": 0.75, "slowFor": "launched", "targetDurationS": 10 },
+  "keys": [ { "simTimeS": 0.0123, "rate": 0.001, "holdS": 0.5, "label": "impact" }, { "simTimeS": 0.05, "rate": 2 } ],
+  "render": { "overlay": "material", "width": 1280, "height": 720, "fps": 30, "interpolation": "blend",
+              "crop": "event", "cropMargin": 0.35,
+              "effects": { "rateReadout": true, "dial": true, "scrubBar": true, "trails": true, "trailShutterS": 0.25,
+                           "slowMoTint": true, "tintStrength": 0.6, "title": true, "eventOutlines": true,
+                           "bodies": true, "projectiles": true } },
+  "output": { "folder": "", "mp4": true, "gif": false, "gifWidth": 640, "keepPngs": true, "crf": 18, "ffmpeg": "" }
+}
+```
+
+Comments and trailing commas are accepted. Unknown fields are ignored. Bad values are clamped: keys with rate ≤ 0 are
+dropped, sizes are made even (yuv420p needs that) and fps is capped at 120. A file with a newer `version` is refused.
+
+How the time curve maps time: keys sit on the sim-time axis. Between keys, log(rate) is interpolated (eased), and
+video time is ∫ dt / rate over sim time, plus holds. The integral is tabulated (96 Gauss-Legendre samples per key
+segment) and inverted by binary search, so lookups are cheap. The tests check it against the closed form for a
+log-linear ramp.
+
+## Recording density
+
+Animations need frames, and the recording is the only source: `ISimHarness` has no re-sim, and `BeginReplay`
+isn't implemented by the current models. So set the density **before** you play the event:
+
+- **Event frame step** (Event timeline window, default 1 ms) caps the outer step while an event is active.
+- **Adaptive frame step** (off by default; on in `SandSim.Runner anim`). The step is **fine** (default 0.1 ms in the
+  app, 0.05 ms in the runner) for the first **span** (5 ms / 3 ms) after each event start. After that it grows in
+  proportion to the time since the start, which puts frames evenly in log time, until it reaches the event frame step.
+  The window shows an estimate: frames ≈ span/fine · (1 + ln(T/span)) while the step is growing. With the defaults
+  that is about 250 frames for a 100 ms event.
+- **Per-event step**: the *rec step (ms)* column in **Events + frames**. It replaces the event frame step for that
+  event while it is active, and adaptive refinement still applies on top. With several events active, the smallest
+  step wins.
+- **Keep recording after events (s)** (Event timeline window, default 0): once the last active event settles,
+  recording carries on for this much sim time, at most one frame every **every (ms)** (default 5 ms). This catches
+  settling, venting and debris drifting. On the v2 models an event hands off to the slow layer within a few ms, and
+  that is where most of the motion is. These frames come from Play or Step: *Play to end of event* stops when the
+  events stop. In the Animation window, **Include the ... recorded after** extends Tail to cover them. In the runner
+  it is `--after S`, which steps with dt growing in proportion to the time since the event ended (1 ms to 20 ms).
+- The projectile approach cap (Approach cells / frame) still applies while a projectile is in flight.
+
+Limits:
+
+- **Memory.** A frame stores every supported overlay as float32: cells × overlays × 4 bytes. That is 1 MB for the stub's
+  256×160 grid, and several MB on the v2 ship scenes. The timeline caps out at 256 MB and the frame budget (default
+  400, up to 4000) by dropping every other interior frame. That drop is uniform, so it thins fine and coarse regions
+  alike. The window warns when the estimate for a 100 ms event goes over the cap. The runner has `--mem-mb` and
+  `--budget`.
+- **Finer steps cost sim time.** Every recorded frame is an outer step, and the model has to do its own sub-steps
+  inside each one. A 0.05 ms step through a 1 s settle is 20 000 steps, and adaptive exists to avoid that.
+- **No re-record.** You can't record an event again at a finer step after the fact. Set the density, reload, and
+  launch again.
+- **Blending is not physics.** Between recorded frames the cells cross-fade and bodies move in straight lines. At
+  x0.001 and 30 fps you need a recorded frame every 33 µs of sim for one frame per video frame. The preview tells you
+  where the recording is sparser than the video.
+
+## Tests
+
+`tests/SandSim.Workbench.Tests/AnimationTests.cs` covers:
+
+- the time curve: constant rate, real time, the closed-form log-linear integral, monotone mapping and round trip,
+  smooth easing with no kink, step easing, holds (middle, start and end), frame times, scale-to-duration, and the
+  readout formats;
+- spec JSON: round trip, hand-edit tolerance and defaults, the newer-version refusal;
+- the presets: slow at the start and fast after, solving the target length, quiet gaps, constant rate;
+- frame sampling: blend, hold, nearest, clamping;
+- adaptive step: the cap, and the estimate against simulated stepping.
+
+`AnimationSessionTests.cs` runs the real session on the stub:
+
+- adaptive recording gives fine frames first and coarse ones later;
+- a per-event step replaces the global one;
+- record, auto preset, render (deterministic), then export the PNGs, timing.csv and animation.json, and the MP4 with
+  ffmpeg when `/usr/bin/ffmpeg` exists.
+
+## Questions for Jon
+
+1. **Default slow rate x0.001, from 0.5 ms before to 2 ms after each event start, ramping to fast over 10 ms of sim.**
+   That suits km/s impacts on cm cells. Do you want the defaults to scale with the event instead (e.g. slow for 5 %
+   of its duration), or by kind (laser, blast, projectile)?
+2. **Target length 10 s by default, with the fast rate solved to fit.** Is a fixed length the right default, or would
+   you rather pick a fixed fast rate (e.g. x0.1) and let the length fall out?
+3. **"Event start" for a projectile = predicted contact (straight line, no gravity).** That is the moment worth
+   slowing down for, but the prediction can be off for spinning, glancing or gravity-bent shots. Should the start be
+   the first frame with damage or a new body instead?
+4. **Rate convention**: "x0.001" means sim seconds per video second. Would you prefer it shown as "1000× slower" /
+   "10× faster", or as "1 ms per second"? The readout shows both "x0.001" and "1 s of video = 1.000 ms of sim" for now.
+5. **Dial**: the long hand is 10 ms per turn and the short hand 1 s per turn, fixed, so you can feel the change.
+   Would you rather have hands that adapt to the clip (one turn per clip-length decade)?
+6. **Interpolation default = blend.** Cross-fading cells is smooth, but it shows states the sim never had (ghosting).
+   *Hold* is honest but steppy in deep slow motion. Which should be the default?
+7. **Particle streaks** only cover matter that was not there when the clip started (debris, spray, the projectile),
+   so damaged structure doesn't smear. Do you also want streaks on moving structure (e.g. from the Speed overlay)?
+8. **Export defaults**: 1280×720, 30 fps, H.264 CRF 18, PNGs kept, folder `~/SandSimAnimations/<name>-<time>`. Any
+   preference: bigger default, 60 fps, delete PNGs, or a project folder?
+9. **Recording density**: adaptive is *off* by default in the app (so recordings and play speed don't change behind
+   your back) and *on* in the runner's anim command. Should it be on by default in the app too?
+10. **Memory**: frames store every overlay. Would you accept storing only the overlays an animation needs (e.g.
+    Material + Temperature + Pressure) to fit 3–5× more frames in the same 256 MB?
+11. **Sound**: "felt" could also mean audio, e.g. a low rumble whose pitch follows the rate, or a whoosh on ramps.
+    Worth adding to the MP4?
+12. **Secondary events**: v2 sims spawn "impact of body N" events, and by default they get no slow motion of their
+    own (only the events you launched do). Should big secondary impacts, e.g. above some speed or mass, get a short
+    slow-down too? `EventStatus` carries no speed or mass, so that would need a contract addition or name parsing.
+13. **Series of events**: quiet gaps between events are crossed in about 0.75 s. Would you rather they were cut out
+    entirely (a jump cut with a "+2.3 s" card)?

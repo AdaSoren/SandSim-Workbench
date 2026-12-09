@@ -271,13 +271,14 @@ public sealed partial class SimWindow
             ImGui.SameLine();
             if (ImGui.SmallButton("Back to live")) _viewEventId = 0;
         }
-        if (ImGui.BeginTable("events", 5, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY))
+        if (ImGui.BeginTable("events", 6, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY))
         {
             ImGui.TableSetupColumn("id");
             ImGui.TableSetupColumn("kind / name");
             ImGui.TableSetupColumn("state");
             ImGui.TableSetupColumn("t0 .. tEnd (s)");
             ImGui.TableSetupColumn("frames");
+            ImGui.TableSetupColumn("rec step (ms)");
             ImGui.TableHeadersRow();
             foreach (var e in _sim.Events)
             {
@@ -294,6 +295,13 @@ public sealed partial class SimWindow
                 if (!e.HasLastFrame) ImGui.BeginDisabled();
                 if (ImGui.SmallButton($"last##{e.Id}")) { _viewEventId = e.Id; _viewWhich = EventFrameWhich.Last; _playing = false; }
                 if (!e.HasLastFrame) ImGui.EndDisabled();
+                ImGui.TableNextColumn();
+                double own = (_session.GetEventFrameStep(e.Id) ?? 0) * 1e3;
+                ImGui.SetNextItemWidth(-1);
+                if (ImGui.InputDouble($"##step{e.Id}", ref own, 0, 0, "%.4g"))
+                    _session.SetEventFrameStep(e.Id, own * 1e-3);
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("Recording step for this event while it is active (replaces the Event frame step; adaptive refinement still applies). 0 = default.\nOnly affects frames recorded from now on: there is no re-record.");
             }
             ImGui.EndTable();
         }
@@ -417,6 +425,53 @@ public sealed partial class SimWindow
     }
 
 
+    /// <summary>Adaptive frame step controls, a frame-count estimate, and what fits in the memory cap.</summary>
+    private void DrawRecordingDensity(TimelineFrame[] frames, EventTimeline tl)
+    {
+        bool changed = ImGui.Checkbox("Adaptive frame step", ref _adaptiveOn);
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Finer frames at each event start (predicted contact for projectiles): the fine step for the fine span, then the step grows\n" +
+                             "in proportion to the time since the start (frames evenly spaced in log time) up to the event frame step.\n" +
+                             "This is what slow-at-the-impact animations want. Per-event steps are set in the Events + frames window.");
+        if (_adaptiveOn)
+        {
+            ImGui.SameLine();
+            ImGui.SetNextItemWidth(80);
+            changed |= ImGui.InputDouble("fine (ms)", ref _adaptiveFineMs, 0, 0, "%.3g");
+            ImGui.SameLine();
+            ImGui.SetNextItemWidth(80);
+            changed |= ImGui.InputDouble("for (ms)", ref _adaptiveSpanMs, 0, 0, "%.3g");
+            if (_adaptiveFineMs <= 0) _adaptiveFineMs = 0.1;
+            if (_adaptiveSpanMs < _adaptiveFineMs) _adaptiveSpanMs = _adaptiveFineMs;
+        }
+        ImGui.SetNextItemWidth(90);
+        ImGui.InputDouble("Keep recording after events (s)", ref _recordAfterS, 0, 0, "%.3g");
+        if (_recordAfterS < 0) _recordAfterS = 0;
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("After the last active event settles, keep recording this much sim time (settling, venting, debris drifting),\n" +
+                             "at most one frame per 'every' ms. Frames come from Play / Step; Play to end of event stops when the events do.");
+        if (_recordAfterS > 0)
+        {
+            ImGui.SameLine();
+            ImGui.SetNextItemWidth(70);
+            ImGui.InputDouble("every (ms)", ref _recordAfterEveryMs, 0, 0, "%.3g");
+            if (_recordAfterEveryMs < 0) _recordAfterEveryMs = 0;
+        }
+        _session.RecordAfterEventsS = _recordAfterS;
+        _session.RecordAfterEventsStepS = _recordAfterEveryMs * 1e-3;
+        var want = new SandSim.Workbench.Animation.AdaptiveFrameStep(_adaptiveOn, _adaptiveFineMs * 1e-3, _adaptiveSpanMs * 1e-3);
+        if (changed || _session.AdaptiveStep != want) _session.AdaptiveStep = want;
+
+        // Estimate for a typical settle, and the memory cap in frames at this scene's frame size.
+        long perFrame = frames.Length > 0 ? frames[^1].Bytes : 0;
+        double est100 = want.EstimateFrames(0.1, _eventFrameStep), est1 = want.EstimateFrames(1.0, _eventFrameStep);
+        string fit = perFrame > 0 ? $"; {tl.MemoryBudgetBytes / perFrame} frames of {perFrame / (1024.0 * 1024.0):0.0} MB fit in the memory cap" : "";
+        ImGui.TextDisabled($"~{est100:0} frames per 100 ms event, {est1:0} per 1 s{fit}.");
+        int cap = perFrame > 0 ? (int)Math.Min(_timelineBudget, tl.MemoryBudgetBytes / perFrame) : _timelineBudget;
+        if (est100 > cap)
+            ImGui.TextColored(new Vector4(1f, 0.75f, 0.3f, 1f), $"A 100 ms event would exceed the {cap}-frame limit: interior frames get decimated (every other one, fine and coarse alike).");
+    }
+
     private void DrawTimelinePanel()
     {
         ImGui.SetNextWindowPos(new Vector2(380, 10), ImGuiCond.FirstUseEver);
@@ -435,7 +490,7 @@ public sealed partial class SimWindow
             ? $"{tl.MemoryBudgetBytes / (1024.0 * 1024.0):F0} MB"
             : $"{tl.MemoryBudgetBytes / 1024.0:F0} KB";
         if (tl.Recording)
-            ImGui.TextColored(new Vector4(1f, 0.75f, 0.2f, 1f), $"Recording…  {frames.Length} frames, {mem} / {cap}");
+            ImGui.TextColored(new Vector4(1f, 0.75f, 0.2f, 1f), $"Recording...  {frames.Length} frames, {mem} / {cap}");
         else
             ImGui.Text($"{frames.Length} frames, {mem} / {cap}  (budget {_timelineBudget} frames)");
         if (tl.Decimations > 0)
@@ -451,6 +506,9 @@ public sealed partial class SimWindow
         ImGui.SliderInt("Frame budget", ref _timelineBudget, 20, 4000, "%d frames");
         if (_timelineBudget < 4) _timelineBudget = 4;
         tl.FrameBudget = _timelineBudget;
+        DrawRecordingDensity(frames, tl);
+        if (ImGui.SmallButton("Animate...")) _showAnimation = true;
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Open the Animation window: package the recorded events into a clip with slow and fast motion, preview and export it.");
 
         if (frames.Length == 0)
         {
