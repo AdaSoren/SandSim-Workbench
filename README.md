@@ -202,3 +202,12 @@ pause and step through the recording, switch overlays, and inspect cells from th
 **Live** returns to the live sim; watching history never steps or reloads it. There is no
 "Re-record event at finer step": `ISimHarness` has no replay or re-sim method (see the workbench
 report).
+
+## Animation export
+
+The **Animation** window packages recorded events into a video with a warped time curve: slow motion at impacts,
+fast through settling, with a rate readout, dial, warped scrub bar, trails and a slow-motion tint. It previews the
+clip and exports a PNG sequence plus MP4 (and optionally a GIF) through ffmpeg; the spec saves and loads as JSON.
+For denser recordings, the Event timeline has **Adaptive frame step** (finer frames at event starts) and **Keep
+recording after events**, and the Events + frames window has a per-event step. Headless:
+`SandSim.Runner anim --model M --scenario FILE --after 1 --out DIR`. See [docs/animation-export.md](docs/animation-export.md).

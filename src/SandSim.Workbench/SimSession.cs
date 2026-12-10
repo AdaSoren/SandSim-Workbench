@@ -227,6 +227,7 @@ public sealed class SimSession : IDisposable
             }
             DoLoadScene(scenario.Scene, forScenario: true);
             _scenario = new ScenarioPlayer(RequireSim(), scenario, loadScene: false);
+            _scenarioJson = scenario.ToJson();
             if (scenario.StepDtS is > 0) StepDt = scenario.StepDtS.Value;
             _status = $"Scenario '{scenario.Name}' loaded: {scenario.Events.Count} events over {scenario.DurationS:G4} s.";
             return 0;
@@ -280,6 +281,11 @@ public sealed class SimSession : IDisposable
             }
             if (ok)
             {
+                lock (_launched)
+                {
+                    _launched.Add(id);
+                    _launchLog.Add(new LaunchRecord(id, spec.AtTimeS, spec.Kind.ToString(), spec.Name, SpecJson.Serialize<EventSpec>(spec)));
+                }
                 _timeline.Recording = true;
                 _timeline.CaptureStep(sim);
                 _timeline.CaptureHarnessEnds(sim);
@@ -288,6 +294,26 @@ public sealed class SimSession : IDisposable
             return (ok, id, err);
         });
     }
+
+    private readonly HashSet<int> _launched = new();
+    private readonly List<LaunchRecord> _launchLog = new();
+    private volatile SceneEntry? _sceneEntry;
+    private volatile string? _scenarioJson;
+
+    /// <summary>Launches through <see cref="Launch"/> since the scene was loaded, in order, with the spec as launched (JSON).</summary>
+    public LaunchRecord[] LaunchLog { get { lock (_launched) return _launchLog.ToArray(); } }
+
+    /// <summary>The scene entry last loaded (its authored JSON is in <see cref="SceneEntry.Official"/> / <see cref="SceneEntry.Neutral"/>).</summary>
+    public SceneEntry? CurrentScene => _sceneEntry;
+
+    /// <summary>The scenario loaded with the current scene, as JSON (its events are launched by the scenario, not by <see cref="Launch"/>). Null if none.</summary>
+    public string? ScenarioJson => _scenarioJson;
+
+    /// <summary>
+    /// Ids of events launched through <see cref="Launch"/> since the scene was loaded (as opposed to events the sim
+    /// spawns itself, e.g. v2 secondary impacts of debris bodies, or scenario events).
+    /// </summary>
+    public int[] LaunchedEventIds { get { lock (_launched) return _launched.ToArray(); } }
 
     /// <summary>Projectiles launched since the scene was loaded (workbench prediction, not sim data).</summary>
     public ProjectileTrack[] Tracks { get { lock (_tracks) return _tracks.ToArray(); } }
@@ -465,18 +491,171 @@ public sealed class SimSession : IDisposable
 
     private ISimHarness RequireSim() => _model?.Harness ?? throw new InvalidOperationException("No model loaded.");
 
-    /// <summary>While an event is in flight, take no more than <see cref="EventFrameStep"/> so the timeline can record it.</summary>
+    /// <summary>
+    /// While an event is in flight, take no more than the event frame step so the timeline can record it: the
+    /// per-event step if one is set for that event, else <see cref="EventFrameStep"/>, refined by
+    /// <see cref="AdaptiveStep"/> near each event's start. The smallest over the active events wins.
+    /// </summary>
     private double EventAwareDt(double dt, ISimHarness sim)
     {
         if (!HasActiveEvent(sim.Events)) return dt;
-        dt = Math.Min(dt, EventFrameStep);
-        if (ApproachCellsPerFrame > 0 && ApproachCap(sim.SimTime) is double cap) dt = Math.Min(dt, cap);
+        double eventCap = EventStepCap(sim.Events, sim.SimTime);
+        dt = Math.Min(dt, eventCap);
+        if (ApproachCellsPerFrame > 0 && ApproachCap(sim.SimTime, double.IsFinite(eventCap) ? eventCap : EventFrameStep) is double cap) dt = Math.Min(dt, cap);
         return dt;
     }
 
-    private double? ApproachCap(double simTime)
+    /// <summary>The recording step cap for the active events at <paramref name="simTime"/> (∞ when none is active).</summary>
+    public double EventStepCap(IEnumerable<EventStatus> events, double simTime)
     {
-        lock (_tracks) return ProjectileTrack.StepCap(_tracks, simTime, ApproachCellsPerFrame);
+        double global = EventFrameStep, best = double.PositiveInfinity;
+        var adaptive = AdaptiveStep;
+        foreach (var e in events)
+        {
+            if (!IsEventActive(e.State)) continue;
+            double step = _eventSteps.TryGetValue(e.Id, out double own) && own > 0 ? own : global;
+            if (adaptive.Enabled)
+                step = adaptive.Cap(simTime - EventStartForDensity(e), step);
+            best = Math.Min(best, step);
+        }
+        return best;
+    }
+
+    /// <summary>Where an event "starts" for adaptive density: predicted contact for a projectile, else T0.</summary>
+    private double EventStartForDensity(EventStatus e)
+    {
+        lock (_tracks)
+            foreach (var t in _tracks)
+                if (t.EventId == e.Id && t.HitsSomething) return t.LaunchTimeS + t.ContactAfterS;
+        return double.IsFinite(e.T0) ? e.T0 : 0;
+    }
+
+    private double _recordTailUntil = double.NegativeInfinity, _lastTailCapture;
+    private double _recordAfterS, _recordAfterStepS = 0.005;
+
+    /// <summary>
+    /// Keep recording timeline frames for this much sim time after the last active event settles (settling, venting,
+    /// debris drifting: what the slow layer does once the event has handed off). 0 = stop when the events stop (default).
+    /// Frames come from whatever steps run (Play, Step); see <see cref="RecordAfterEventsStepS"/>.
+    /// </summary>
+    public double RecordAfterEventsS { get => Volatile.Read(ref _recordAfterS); set => Volatile.Write(ref _recordAfterS, Math.Max(0, value)); }
+
+    /// <summary>Minimum sim time between frames recorded after the events (default 5 ms), so a fast Play doesn't flood the budget.</summary>
+    public double RecordAfterEventsStepS { get => Volatile.Read(ref _recordAfterStepS); set => Volatile.Write(ref _recordAfterStepS, Math.Max(0, value)); }
+
+    private readonly ConcurrentDictionary<int, double> _eventSteps = new();
+    private Animation.AdaptiveFrameStep _adaptive = Animation.AdaptiveFrameStep.Off;
+
+    /// <summary>Adaptive recording density (finer frames at event starts). Off by default.</summary>
+    public Animation.AdaptiveFrameStep AdaptiveStep
+    {
+        get => Volatile.Read(ref _adaptive);
+        set => Volatile.Write(ref _adaptive, value ?? Animation.AdaptiveFrameStep.Off);
+    }
+
+    /// <summary>Per-event frame step (replaces <see cref="EventFrameStep"/> for that event). 0 or less clears it.</summary>
+    public void SetEventFrameStep(int eventId, double stepS)
+    {
+        if (stepS > 0) _eventSteps[eventId] = Math.Max(1e-9, stepS);
+        else _eventSteps.TryRemove(eventId, out _);
+    }
+
+    /// <summary>Per-event frame step if one is set.</summary>
+    public double? GetEventFrameStep(int eventId) => _eventSteps.TryGetValue(eventId, out double s) ? s : null;
+
+    private double _impactSpanS = ImpactStepping.DefaultSpanS, _impactEase = ImpactStepping.DefaultEaseFactor;
+    private readonly Dictionary<int, double> _observedImpact = new();   // event id -> sim time it was first seen past Pending
+    private readonly Dictionary<int, double> _impactSpanUsed = new();   // event id -> fine span actually used (budget-clamped)
+    private readonly List<StepLogEntry> _stepLog = new();
+    private volatile string? _impactNote;
+
+    /// <summary>
+    /// Fine steps after a projectile's impact: keep the approach-sized step (<see cref="ApproachCellsPerFrame"/>) for
+    /// this much sim time from contact, then ease back to the event frame step (each step <see cref="ImpactEaseFactor"/>
+    /// times the last). 0 = the original behaviour (8 fine steps past predicted contact, then the event frame step).
+    /// Default 0.25 ms. Shortened at contact if the timeline's frame or memory budget can't hold it.
+    /// </summary>
+    public double ImpactFineSpanS { get => Volatile.Read(ref _impactSpanS); set => Volatile.Write(ref _impactSpanS, Math.Max(0, value)); }
+
+    /// <summary>Growth factor per step while easing from the fine step back to the event frame step (default 1.5; ≤ 1 = jump straight back).</summary>
+    public double ImpactEaseFactor { get => Volatile.Read(ref _impactEase); set => Volatile.Write(ref _impactEase, value); }
+
+    /// <summary>Set when a fine impact span was shortened to fit the timeline budget (what and why), else null.</summary>
+    public string? ImpactNote => _impactNote;
+
+    /// <summary>One outer step as taken: start time, dt, the model's sub-steps and smallest internal dt, wall time, event states after.</summary>
+    public readonly record struct StepLogEntry(double SimTimeS, double DtS, int SubSteps, double MinDtS, double WallS, string Events);
+
+    /// <summary>Outer steps since the last scene load (at most 20 000).</summary>
+    public StepLogEntry[] StepLog { get { lock (_stepLog) return _stepLog.ToArray(); } }
+
+    /// <summary>The fine span used for an event's impact (after any budget clamp), once its impact has been reached.</summary>
+    public double? ImpactSpanUsed(int eventId) { lock (_tracks) return _impactSpanUsed.TryGetValue(eventId, out double s) ? s : null; }
+
+    private double? ApproachCap(double simTime, double maxStepS)
+    {
+        double span = ImpactFineSpanS, cells = ApproachCellsPerFrame;
+        lock (_tracks)
+        {
+            double? best = null;
+            foreach (var t in _tracks)
+            {
+                double? observed = _observedImpact.TryGetValue(t.EventId, out double o) ? o : null;
+                double s = span;
+                if (span > 0 && t.FineStep(cells) is double fine && simTime >= t.ImpactTimeS(observed) - 1e-15)
+                {
+                    if (!_impactSpanUsed.TryGetValue(t.EventId, out s))
+                    {
+                        s = BudgetedSpan(t.EventId, span, fine, maxStepS);
+                        _impactSpanUsed[t.EventId] = s;
+                    }
+                }
+                var p = new ImpactStepping(cells, s, ImpactEaseFactor, maxStepS);
+                if (t.StepCap(simTime, p, observed) is double c) best = best is double b ? Math.Min(b, c) : c;
+            }
+            return best;
+        }
+    }
+
+    /// <summary>
+    /// The fine span the timeline can afford at the moment of impact: frames left under the frame and memory budgets
+    /// (at the size of the last frame), less the easing steps and a quarter of the budget kept for the rest of the
+    /// event. Never fewer than 8 fine steps (the original margin).
+    /// </summary>
+    private double BudgetedSpan(int eventId, double span, double fine, double maxStepS)
+    {
+        var tl = _timeline;
+        var pub = tl.Published;
+        long perFrame = pub.Length > 0 ? Math.Max(1, pub[^1].Bytes) : 0;
+        int limit = perFrame > 0 ? (int)Math.Min(tl.FrameBudget, tl.MemoryBudgetBytes / perFrame) : tl.FrameBudget;
+        double ease = ImpactEaseFactor;
+        int easing = ease > 1 && maxStepS > fine ? (int)Math.Ceiling(Math.Log(maxStepS / fine) / Math.Log(ease)) : 0;
+        int free = limit - tl.Count - easing - limit / 4;
+        int wanted = (int)Math.Ceiling(span / fine);
+        if (wanted <= free) { _impactNote = null; return span; }
+        int allowed = Math.Max(8, free);
+        _impactNote = $"Event {eventId}: impact fine span cut from {span * 1e3:G3} ms ({wanted} frames) to {allowed * fine * 1e3:G3} ms ({allowed} frames) to stay within the timeline budget " +
+                      $"({limit} frames of {perFrame / (1024.0 * 1024.0):0.0} MB). Raise the frame budget or memory cap for more.";
+        return allowed * fine;
+    }
+
+    /// <summary>Step log, and the first time each event is seen past Pending (the impact, if contact wasn't predicted).</summary>
+    private void NoteStep(ISimHarness sim, double dt)
+    {
+        var events = sim.Events;
+        if (_lastStep.AdvancedS > 0) dt = _lastStep.AdvancedS;
+        double start = sim.SimTime - dt;
+        var sb = new System.Text.StringBuilder();
+        lock (_tracks)
+            foreach (var e in events)
+            {
+                if (sb.Length > 0) sb.Append(' ');
+                sb.Append(e.Id).Append(':').Append(e.State);
+                if (e.State != EventState.Pending && !_observedImpact.ContainsKey(e.Id)) _observedImpact[e.Id] = Math.Max(0, start);
+            }
+        lock (_stepLog)
+            if (_stepLog.Count < 20000)
+                _stepLog.Add(new StepLogEntry(start, dt, _lastStep.SubSteps, _lastStep.MinDtS, _lastStepWall, sb.ToString()));
     }
 
     private bool DoStep(double dt)
@@ -488,12 +667,28 @@ public sealed class SimSession : IDisposable
         _lastStep = _scenario != null && !_scenario.Finished ? _scenario.StepOnce(sim.SimTime + dt) : sim.Step(dt);
         _lastStepWall = Stopwatch.GetElapsedTime(t0).TotalSeconds;
         RecordAudit();
+        NoteStep(sim, dt);
         bool after = HasActiveEvent(sim.Events);
+        double tail = RecordAfterEventsS;
+        if (before && !after) { _recordTailUntil = tail > 0 ? sim.SimTime + tail : double.NegativeInfinity; _lastTailCapture = sim.SimTime; }
+        bool inTail = !before && !after && sim.SimTime <= _recordTailUntil + 1e-12;
         if (before || after)
         {
-            _timeline.Recording = after;
+            _timeline.Recording = after || _recordTailUntil > sim.SimTime;
             _timeline.CaptureStep(sim);
             _timeline.CaptureHarnessEnds(sim);
+        }
+        else if (inTail)
+        {
+            // Settling / venting after the events: keep recording, at most one frame per RecordAfterEventsStepS.
+            bool last = sim.SimTime >= _recordTailUntil - 1e-12;
+            if (last || sim.SimTime - _lastTailCapture >= RecordAfterEventsStepS - 1e-12)
+            {
+                _timeline.CaptureStep(sim);
+                _lastTailCapture = sim.SimTime;
+            }
+            _timeline.Recording = !last;
+            if (last) _recordTailUntil = double.NegativeInfinity;
         }
         else if (_timeline.Recording)
         {
@@ -551,7 +746,7 @@ public sealed class SimSession : IDisposable
         {
             bool alreadyLoaded = target.Neutral == null && target.Official == null && sim.CurrentSceneId == target.Id;
             if (!alreadyLoaded) DoLoadScene(target.Key);
-            else { _sceneKey = target.Key; AfterLoad(null); }
+            else { _sceneKey = target.Key; _sceneEntry = target; AfterLoad(null); }
         }
         else AfterLoad(null);
         string commit = entry.SourceLabel != null ? $" [{entry.SourceLabel}]" : "";
@@ -566,6 +761,7 @@ public sealed class SimSession : IDisposable
         _busyLabel = $"Loading scene {entry.Id}";
         var report = SceneCatalog.Load(sim, _model!.Entry, entry);
         _sceneKey = entry.Key;
+        _sceneEntry = entry;
         AfterLoad(report);
     }
 
@@ -578,7 +774,13 @@ public sealed class SimSession : IDisposable
         _frameCacheKey = null;
         lock (_auditLock) _auditLog.Clear();
         _timeline.Clear();
-        lock (_tracks) _tracks.Clear();
+        lock (_tracks) { _tracks.Clear(); _observedImpact.Clear(); _impactSpanUsed.Clear(); }
+        lock (_stepLog) _stepLog.Clear();
+        _impactNote = null;
+        lock (_launched) { _launched.Clear(); _launchLog.Clear(); }
+        _scenarioJson = null;
+        _eventSteps.Clear(); // event ids start again in a fresh scene
+        _recordTailUntil = double.NegativeInfinity;
         RecordAudit();
         if (sim.SuggestedDt > 0) StepDt = sim.SuggestedDt;
         _status = report != null ? $"Scene loaded: {report}." : $"Scene '{_sceneKey}' loaded.";

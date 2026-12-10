@@ -70,7 +70,29 @@ internal sealed class GatedHarness : ISimHarness
         lock (Log) LaunchedJson.Add(SpecJson.Serialize<EventSpec>(spec));
         return _inner.TryLaunchEvent(spec, out eventId, out error);
     }
-    public IReadOnlyList<EventStatus> Events => _inner.Events;
+    /// <summary>
+    /// Keep reporting an event as Running for this much sim time after the stub settles it (the stub ends a projectile
+    /// event at contact; a real model keeps going through the impact). 0 = report what the stub says.
+    /// </summary>
+    public double LingerS;
+    private readonly Dictionary<int, double> _settledAt = new();
+
+    public IReadOnlyList<EventStatus> Events
+    {
+        get
+        {
+            var events = _inner.Events;
+            if (LingerS <= 0) return events;
+            var list = new List<EventStatus>(events.Count);
+            foreach (var e in events)
+            {
+                if (e.State != EventState.Settled) { list.Add(e); continue; }
+                if (!_settledAt.TryGetValue(e.Id, out double at)) _settledAt[e.Id] = at = _inner.SimTime;
+                list.Add(_inner.SimTime < at + LingerS - 1e-12 ? e with { State = EventState.Running, TEnd = double.NaN, HasLastFrame = false } : e);
+            }
+            return list;
+        }
+    }
     public FrameSnapshot? GetEventFrame(int eventId, EventFrameWhich which) => _inner.GetEventFrame(eventId, which);
     public AuditTotals ReadAudit() => _inner.ReadAudit();
     public void ReadMetrics(IDictionary<string, double> dest) => _inner.ReadMetrics(dest);

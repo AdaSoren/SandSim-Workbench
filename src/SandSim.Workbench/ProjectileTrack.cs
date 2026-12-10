@@ -49,19 +49,63 @@ public sealed class ProjectileTrack
         return EventGeometry.WorldOutline(Spec, x, y, spin);
     }
 
+    /// <summary>Fine (approach-sized) outer step: the projectile moves <paramref name="cellsPerFrame"/> cells per step.</summary>
+    public double? FineStep(double cellsPerFrame = 2, double minStepS = 1e-6)
+    {
+        double v = Speed;
+        if (!(v > 0) || !(CellSizeM > 0) || !(cellsPerFrame > 0)) return null;
+        return Math.Max(minStepS, cellsPerFrame * CellSizeM / v);
+    }
+
     /// <summary>
     /// Largest outer step that keeps the frame-to-frame jump of this projectile at or under
     /// <paramref name="cellsPerFrame"/> cells, while it is predicted in flight (plus a short margin
     /// past contact so the impact itself gets fine frames). Null when no cap applies.
+    /// This is the original behaviour, and what <see cref="StepCap(double, ImpactStepping)"/> does with the impact span off.
     /// </summary>
     public double? StepCap(double simTimeS, double cellsPerFrame = 2, double minStepS = 1e-6)
     {
-        double v = Speed;
-        if (!(v > 0) || !(CellSizeM > 0)) return null;
-        double cap = Math.Max(minStepS, cellsPerFrame * CellSizeM / v);
+        if (FineStep(cellsPerFrame, minStepS) is not double cap) return null;
         double end = LaunchTimeS + FlightEndAfterS + 8 * cap; // a few fine frames past contact
         if (!double.IsFinite(end) || simTimeS >= end) return null;
         return cap;
+    }
+
+    /// <summary>
+    /// Step cap through flight and impact: the fine step in flight; from the impact (predicted contact, or
+    /// <paramref name="observedImpactS"/> if no contact was predicted) the fine step for <see cref="ImpactStepping.SpanS"/>; then
+    /// steps that grow by <see cref="ImpactStepping.EaseFactor"/> each step until they reach
+    /// <see cref="ImpactStepping.MaxStepS"/>, where the cap ends (null). With the span off, the original cap.
+    /// </summary>
+    public double? StepCap(double simTimeS, ImpactStepping p, double? observedImpactS = null)
+    {
+        if (!p.On) return StepCap(simTimeS, p.CellsPerFrame);
+        if (FineStep(p.CellsPerFrame) is not double cap) return null;
+        double impact = ImpactTimeS(observedImpactS);
+        if (!double.IsFinite(impact))
+        {
+            // No contact predicted or seen: leaves the scene. The original margin past the exit.
+            double end = LaunchTimeS + FlightEndAfterS + 8 * cap;
+            return double.IsFinite(end) && simTimeS < end ? cap : null;
+        }
+        double spanEnd = impact + p.SpanS;
+        if (simTimeS < spanEnd - 1e-15) return cap;
+        // Ease out: dt grows linearly with the time since the span ended, so successive steps grow geometrically
+        // (dt_k+1 = EaseFactor * dt_k).
+        double eased = cap + (Math.Max(1.0, p.EaseFactor) - 1) * (simTimeS - spanEnd);
+        if (p.EaseFactor <= 1 || eased >= p.MaxStepS) return null;
+        return eased;
+    }
+
+    /// <summary>
+    /// When the impact starts: the predicted contact; if no contact was predicted, the time the model first reported the
+    /// event past Pending (∞ if neither). The prediction wins when there is one, because some models (the stub) report
+    /// Running from the launch.
+    /// </summary>
+    public double ImpactTimeS(double? observedImpactS = null)
+    {
+        if (HitsSomething) return LaunchTimeS + ContactAfterS;
+        return observedImpactS ?? double.PositiveInfinity;
     }
 
     /// <summary>
@@ -89,6 +133,9 @@ public sealed class ProjectileTrack
                 var outline = EventGeometry.WorldOutline(spec, cx, cy, spec.SpinRadS * t);
                 cells.Clear();
                 EventGeometry.CellsInPolygon(outline, g, cells);
+                // A projectile smaller than a cell often covers no cell centre: use the cell under its centre, so a
+                // 1 cm BB on 4 cm cells isn't taken to have left the scene on its first sample (the impact-gap bug).
+                if (cells.Count == 0 && CentreCell(g, cx, cy) is { } cc) cells.Add(cc);
                 if (cells.Count == 0)
                 {
                     if (k > 0) { exit = t; break; }
@@ -115,6 +162,13 @@ public sealed class ProjectileTrack
         };
     }
 
+    private static (int X, int Y)? CentreCell(GridInfo g, double wx, double wy)
+    {
+        var (fx, fy) = g.WorldToCell(wx, wy);
+        int x = (int)Math.Floor(fx), y = (int)Math.Floor(fy);
+        return x >= 0 && y >= 0 && x < g.Width && y < g.Height ? (x, y) : null;
+    }
+
     /// <summary>Smallest step cap over the tracks at sim time t, or null.</summary>
     public static double? StepCap(IEnumerable<ProjectileTrack> tracks, double simTimeS, double cellsPerFrame = 2)
     {
@@ -124,6 +178,19 @@ public sealed class ProjectileTrack
                 best = best is double b ? Math.Min(b, c) : c;
         return best;
     }
+}
+
+/// <summary>
+/// How outer steps are capped around a projectile: <see cref="CellsPerFrame"/> in flight; from the impact the same fine
+/// step for <see cref="SpanS"/> of sim time; then steps growing by <see cref="EaseFactor"/> each until they reach
+/// <see cref="MaxStepS"/> (the event frame step). SpanS = 0 is the original behaviour (8 fine steps past contact).
+/// </summary>
+public readonly record struct ImpactStepping(double CellsPerFrame, double SpanS, double EaseFactor, double MaxStepS)
+{
+    /// <summary>Default fine span after contact: 0.25 ms (about 31 frames for a 10 km/s shot on 4 cm cells).</summary>
+    public const double DefaultSpanS = 0.25e-3;
+    public const double DefaultEaseFactor = 1.5;
+    public bool On => SpanS > 0;
 }
 
 /// <summary>Launcher warnings read from what the harness publishes.</summary>

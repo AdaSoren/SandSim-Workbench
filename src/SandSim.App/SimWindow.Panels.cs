@@ -75,30 +75,47 @@ public sealed partial class SimWindow
         var info = _sim.DescribeOverlay(_overlay);
         if (_overlay is OverlayKind.Game or OverlayKind.Phase)
         {
+            if (_overlay == OverlayKind.Game)
+            {
+                int gm = (int)_gasColour;
+                ImGui.SetNextItemWidth(170);
+                if (ImGui.Combo("Gas colour", ref gm, GasColourNames, GasColourNames.Length)) _gasColour = (GasColourMode)gm;
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("Heat: the Pressure view's ramp (material ignored).\nBrightness: the gas material's hue, darker for thin gas, full brightness at high pressure.\nAlpha: the gas material's hue at full brightness, more see-through for thin gas.\nThe gas material is the dominant species in the cell (the model's Material overlay); no per-species fractions are exposed.\nOver the near-black background, brightness and alpha come out almost the same.");
+                ImGui.Separator();
+            }
             ImGui.Text("Materials");
-            foreach (var m in _sim.Materials)
+            var phases = ViewPhases;
+            foreach (var m in ViewMaterials)
             {
                 ImGui.ColorButton($"##mat{m.Id}", new Vector4(m.R / 255f, m.G / 255f, m.B / 255f, 1f), ImGuiColorEditFlags.NoTooltip, new Vector2(14, 14));
                 ImGui.SameLine();
-                string ph = Phases.BasePhase(m.Id).ToString().ToLowerInvariant();
-                ImGui.Text($"{m.Id}: {m.Name}  ({ph}{(Phases.KnownFromFile(m.Id) ? "" : ", guessed")})");
+                string ph = phases.BasePhase(m.Id).ToString().ToLowerInvariant();
+                ImGui.Text($"{m.Id}: {m.Name}  ({ph}{(phases.KnownFromFile(m.Id) ? "" : ", guessed")})");
             }
             ImGui.Separator();
             if (_overlay == OverlayKind.Game)
-                ImGui.TextWrapped("Game view: solids in material colours, liquids a little lighter, gas as pressure-view shading over the background (empty cells with gas above 1 Pa).");
+            {
+                ImGui.TextWrapped(_gasColour switch
+                {
+                    GasColourMode.Brightness => "Game view: solids in material colours, liquids a little lighter, gas in its material's hue with brightness following pressure (density where there is no pressure).",
+                    GasColourMode.Alpha => "Game view: solids in material colours, liquids a little lighter, gas in its material's hue at full brightness, opacity over the background following pressure (density where there is no pressure).",
+                    _ => "Game view: solids in material colours, liquids a little lighter, gas as pressure-view shading over the background (empty cells with gas above 1 Pa).",
+                });
+            }
             else
             {
                 ImGui.TextWrapped("Phase view: solids at full material colour, liquids tinted blue, gas as faint dots. Magenta marks cells whose phase changed since the previous step (bright on the edge of a changed region).");
                 var ch = CompositeViews.Changed;
                 ImGui.TextColored(new Vector4(ch.R / 255f, ch.G / 255f, ch.B / 255f, 1), "■ phase changed");
             }
-            ImGui.TextDisabled(Phases.SourceFile != null ? $"Phases from {Path.GetFileName(Phases.SourceFile)} ({_sim.Model?.DisplayName})" : "No materials.json: phases guessed from material names.");
+            ImGui.TextDisabled(phases.SourceFile != null ? $"Phases from {Path.GetFileName(phases.SourceFile)} ({(_pkg != null ? _pkg.Manifest.ModelDisplayName : _sim.Model?.DisplayName)})" :"No materials.json: phases guessed from material names.");
             ImGui.TextDisabled("Phase = the material's phase (materials.json); empty cells count as gas when they hold gas above 1 Pa.");
         }
         else if (_overlay is OverlayKind.Material or OverlayKind.ChunkDebug)
         {
             ImGui.Text("Materials");
-            foreach (var m in _sim.Materials)
+            foreach (var m in ViewMaterials)
             {
                 ImGui.ColorButton($"##mat{m.Id}", new Vector4(m.R / 255f, m.G / 255f, m.B / 255f, 1f), ImGuiColorEditFlags.NoTooltip, new Vector2(14, 14));
                 ImGui.SameLine();
@@ -271,13 +288,14 @@ public sealed partial class SimWindow
             ImGui.SameLine();
             if (ImGui.SmallButton("Back to live")) _viewEventId = 0;
         }
-        if (ImGui.BeginTable("events", 5, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY))
+        if (ImGui.BeginTable("events", 6, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY))
         {
             ImGui.TableSetupColumn("id");
             ImGui.TableSetupColumn("kind / name");
             ImGui.TableSetupColumn("state");
             ImGui.TableSetupColumn("t0 .. tEnd (s)");
             ImGui.TableSetupColumn("frames");
+            ImGui.TableSetupColumn("rec step (ms)");
             ImGui.TableHeadersRow();
             foreach (var e in _sim.Events)
             {
@@ -294,6 +312,13 @@ public sealed partial class SimWindow
                 if (!e.HasLastFrame) ImGui.BeginDisabled();
                 if (ImGui.SmallButton($"last##{e.Id}")) { _viewEventId = e.Id; _viewWhich = EventFrameWhich.Last; _playing = false; }
                 if (!e.HasLastFrame) ImGui.EndDisabled();
+                ImGui.TableNextColumn();
+                double own = (_session.GetEventFrameStep(e.Id) ?? 0) * 1e3;
+                ImGui.SetNextItemWidth(-1);
+                if (ImGui.InputDouble($"##step{e.Id}", ref own, 0, 0, "%.4g"))
+                    _session.SetEventFrameStep(e.Id, own * 1e-3);
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("Recording step for this event while it is active (replaces the Event frame step; adaptive refinement still applies). 0 = default.\nOnly affects frames recorded from now on: there is no re-record.");
             }
             ImGui.EndTable();
         }
@@ -417,6 +442,53 @@ public sealed partial class SimWindow
     }
 
 
+    /// <summary>Adaptive frame step controls, a frame-count estimate, and what fits in the memory cap.</summary>
+    private void DrawRecordingDensity(TimelineFrame[] frames, EventTimeline tl)
+    {
+        bool changed = ImGui.Checkbox("Adaptive frame step", ref _adaptiveOn);
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Finer frames at each event start (predicted contact for projectiles): the fine step for the fine span, then the step grows\n" +
+                             "in proportion to the time since the start (frames evenly spaced in log time) up to the event frame step.\n" +
+                             "This is what slow-at-the-impact animations want. Per-event steps are set in the Events + frames window.");
+        if (_adaptiveOn)
+        {
+            ImGui.SameLine();
+            ImGui.SetNextItemWidth(80);
+            changed |= ImGui.InputDouble("fine (ms)", ref _adaptiveFineMs, 0, 0, "%.3g");
+            ImGui.SameLine();
+            ImGui.SetNextItemWidth(80);
+            changed |= ImGui.InputDouble("for (ms)", ref _adaptiveSpanMs, 0, 0, "%.3g");
+            if (_adaptiveFineMs <= 0) _adaptiveFineMs = 0.1;
+            if (_adaptiveSpanMs < _adaptiveFineMs) _adaptiveSpanMs = _adaptiveFineMs;
+        }
+        ImGui.SetNextItemWidth(90);
+        ImGui.InputDouble("Keep recording after events (s)", ref _recordAfterS, 0, 0, "%.3g");
+        if (_recordAfterS < 0) _recordAfterS = 0;
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("After the last active event settles, keep recording this much sim time (settling, venting, debris drifting),\n" +
+                             "at most one frame per 'every' ms. Frames come from Play / Step; Play to end of event stops when the events do.");
+        if (_recordAfterS > 0)
+        {
+            ImGui.SameLine();
+            ImGui.SetNextItemWidth(70);
+            ImGui.InputDouble("every (ms)", ref _recordAfterEveryMs, 0, 0, "%.3g");
+            if (_recordAfterEveryMs < 0) _recordAfterEveryMs = 0;
+        }
+        _session.RecordAfterEventsS = _recordAfterS;
+        _session.RecordAfterEventsStepS = _recordAfterEveryMs * 1e-3;
+        var want = new SandSim.Workbench.Animation.AdaptiveFrameStep(_adaptiveOn, _adaptiveFineMs * 1e-3, _adaptiveSpanMs * 1e-3);
+        if (changed || _session.AdaptiveStep != want) _session.AdaptiveStep = want;
+
+        // Estimate for a typical settle, and the memory cap in frames at this scene's frame size.
+        long perFrame = frames.Length > 0 ? frames[^1].Bytes : 0;
+        double est100 = want.EstimateFrames(0.1, _eventFrameStep), est1 = want.EstimateFrames(1.0, _eventFrameStep);
+        string fit = perFrame > 0 ? $"; {tl.MemoryBudgetBytes / perFrame} frames of {perFrame / (1024.0 * 1024.0):0.0} MB fit in the memory cap" : "";
+        ImGui.TextDisabled($"~{est100:0} frames per 100 ms event, {est1:0} per 1 s{fit}.");
+        int cap = perFrame > 0 ? (int)Math.Min(_timelineBudget, tl.MemoryBudgetBytes / perFrame) : _timelineBudget;
+        if (est100 > cap)
+            ImGui.TextColored(new Vector4(1f, 0.75f, 0.3f, 1f), $"A 100 ms event would exceed the {cap}-frame limit: interior frames get decimated (every other one, fine and coarse alike).");
+    }
+
     private void DrawTimelinePanel()
     {
         ImGui.SetNextWindowPos(new Vector2(380, 10), ImGuiCond.FirstUseEver);
@@ -427,15 +499,27 @@ public sealed partial class SimWindow
             return;
         }
 
+        DrawPackageRow();
+        ImGui.Separator();
         var frames = TimelineFrames;
         var tl = _session.Timeline;
+        if (ViewingPackage)
+        {
+            // A loaded package: its frames only; the recording settings below belong to the live session.
+            ImGui.Text($"{frames.Length} frames, {System.Linq.Enumerable.Sum(frames, f => f.Bytes) / (1024.0 * 1024.0):F1} MB in memory");
+            if (_pkg!.Manifest.Settings.Decimations > 0) ImGui.TextDisabled($"Decimated {_pkg.Manifest.Settings.Decimations} time(s) when recorded.");
+            if (ImGui.SmallButton("Animate...")) _showAnimation = true;
+            DrawTimelineScrubber(frames, package: true);
+            ImGui.End();
+            return;
+        }
         long bytes = tl.BytesUsed;
         string mem = bytes >= 1 << 20 ? $"{bytes / (1024.0 * 1024.0):F1} MB" : $"{bytes / 1024.0:F0} KB";
         string cap = EventTimeline.DefaultMemoryBudgetBytes >= 1 << 20
             ? $"{tl.MemoryBudgetBytes / (1024.0 * 1024.0):F0} MB"
             : $"{tl.MemoryBudgetBytes / 1024.0:F0} KB";
         if (tl.Recording)
-            ImGui.TextColored(new Vector4(1f, 0.75f, 0.2f, 1f), $"Recording…  {frames.Length} frames, {mem} / {cap}");
+            ImGui.TextColored(new Vector4(1f, 0.75f, 0.2f, 1f), $"Recording...  {frames.Length} frames, {mem} / {cap}");
         else
             ImGui.Text($"{frames.Length} frames, {mem} / {cap}  (budget {_timelineBudget} frames)");
         if (tl.Decimations > 0)
@@ -447,10 +531,21 @@ public sealed partial class SimWindow
             ImGui.SetTooltip("While an event is active, Play and Play to end of event step by at most this much sim time (default 1 ms) so the timeline can record in-between frames.");
         ImGui.SliderFloat("Approach cells / frame", ref _approachCells, 0f, 10f, "%.1f");
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("While a launched projectile is predicted in flight (and briefly after contact), cap the step so it moves at most this many cells per frame. 0 = off.");
+            ImGui.SetTooltip("While a launched projectile is predicted in flight (and through its impact), cap the step so it moves at most this many cells per frame. 0 = off.");
+        ImGui.SetNextItemWidth(90);
+        ImGui.InputDouble("Impact fine span (ms)", ref _impactSpanMs, 0, 0, "%.3g");
+        if (_impactSpanMs < 0) _impactSpanMs = 0;
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Keep the fine approach step for this long after a projectile hits (the impact, the vapour and debris spreading),\n" +
+                             "then ease back to the event frame step (each step 1.5x the last). 0 = the old behaviour: 8 fine steps past contact, then the event frame step.\n" +
+                             "Shortened automatically if the frame or memory budget can't hold it (a note appears below).");
+        if (_session.ImpactNote is { } note) ImGui.TextColored(new Vector4(1f, 0.75f, 0.3f, 1f), note);
         ImGui.SliderInt("Frame budget", ref _timelineBudget, 20, 4000, "%d frames");
         if (_timelineBudget < 4) _timelineBudget = 4;
         tl.FrameBudget = _timelineBudget;
+        DrawRecordingDensity(frames, tl);
+        if (ImGui.SmallButton("Animate...")) _showAnimation = true;
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Open the Animation window: package the recorded events into a clip with slow and fast motion, preview and export it.");
 
         if (frames.Length == 0)
         {
@@ -459,7 +554,13 @@ public sealed partial class SimWindow
             ImGui.End();
             return;
         }
+        DrawTimelineScrubber(frames, package: false);
+        ImGui.End();
+    }
 
+    private void DrawTimelineScrubber(TimelineFrame[] frames, bool package)
+    {
+        if (frames.Length == 0) { ImGui.TextDisabled("The package has no frames."); return; }
         int last = frames.Length - 1;
         int idx = Math.Clamp(_timelineIndex, 0, last);
         if (ImGui.SliderInt("Scrub", ref idx, 0, last, $"frame %d / {last}"))
@@ -499,15 +600,18 @@ public sealed partial class SimWindow
             _viewEventId = 0;
             _timelineIndex = Math.Min(last, Math.Clamp(_timelineIndex, 0, last) + 1);
         }
-        ImGui.SameLine();
-        if (ImGui.Button("Live"))
-            GoLive();
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Return to the live sim. Scrubbing never steps, loads or pauses the sim.");
-        ImGui.SameLine();
-        if (ImGui.Button("Clear"))
+        if (!package)
         {
-            _session.Timeline.Clear();
-            GoLive();
+            ImGui.SameLine();
+            if (ImGui.Button("Live"))
+                GoLive();
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip("Return to the live sim. Scrubbing never steps, loads or pauses the sim.");
+            ImGui.SameLine();
+            if (ImGui.Button("Clear"))
+            {
+                _session.Timeline.Clear();
+                GoLive();
+            }
         }
 
         ImGui.SliderFloat("Playback (frames/s)", ref _timelineFps, 1f, 60f, "%.0f");
@@ -529,6 +633,5 @@ public sealed partial class SimWindow
             }
             ImGui.EndTable();
         }
-        ImGui.End();
     }
 }
