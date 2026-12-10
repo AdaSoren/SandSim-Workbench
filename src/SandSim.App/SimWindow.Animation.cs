@@ -790,7 +790,7 @@ public sealed partial class SimWindow
             ImGui.SameLine();
             if (ImGui.Button("Cancel")) _animCancel?.Cancel();
         }
-        else if (ImGui.Button("Export"))
+        else if (ImGui.Button("Export##Btn"))
         {
             StartExport(clip);
         }
