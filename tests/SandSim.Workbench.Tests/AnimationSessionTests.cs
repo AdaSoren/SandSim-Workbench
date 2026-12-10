@@ -91,6 +91,29 @@ public class AnimationSessionTests
     }
 
     [Fact]
+    public void Fastest_mover_preset_on_a_stub_recording_falls_back_and_hits_the_target()
+    {
+        using var session = StubSession();
+        var frames = Record(session, 0.03);
+        var spec = new AnimationSpec { Name = "stub mover", Preset = "mover", LeadS = 0.001 };
+        spec.Mover.TargetDurationS = 6;
+        var probe = new AnimationClip(spec, frames, session.Tracks);
+        var mv = FastestMover.ForClip(probe);
+        // The stub records no Speed overlay; a laser makes no bodies: the rough displacement fallback, said so.
+        Assert.NotEqual(MoverSource.SpeedOverlay, mv.Track.Source);
+        Assert.False(string.IsNullOrEmpty(mv.Track.Note));
+        Assert.NotEmpty(mv.Keys);
+        spec.Keys = mv.Keys;
+        var clip = new AnimationClip(spec, frames, session.Tracks);
+        Assert.True(clip.Curve.DurationS > 0);
+        if (mv.FastRate > spec.Mover.SlowRate * 1.0001) Assert.Equal(6, clip.Curve.DurationS, 1);
+        // Spec with the regenerated keys survives a save/load round trip.
+        var back = AnimationSpec.FromJson(spec.ToJson());
+        Assert.Equal("mover", back.Preset);
+        Assert.Equal(spec.Keys.Count, back.Keys.Count);
+    }
+
+    [Fact]
     public void Clip_renders_and_exports_a_png_sequence_and_mp4()
     {
         using var session = StubSession();

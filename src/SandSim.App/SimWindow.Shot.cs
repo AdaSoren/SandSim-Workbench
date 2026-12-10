@@ -19,6 +19,8 @@ public sealed partial class SimWindow
 
     /// <summary>Same as SANDSIM_APP_SHOT (the app's --shot FILE argument).</summary>
     public string? ShotPath { get => _shotPath; set => _shotPath = value; }
+    /// <summary>Time-curve preset the scripted run selects in the Animation window (the app's --shot-preset), null = leave as is.</summary>
+    public string? ShotPreset { get; set; }
     private int _shotFrame;
     private int _shotStage;
     private bool _shotNow;
@@ -52,6 +54,7 @@ public sealed partial class SimWindow
             case 1 when _shotFrame > 20 && !_sim.AnyEventActive && !_session.PlayToEndActive && _session.Busy == null && TimelineFrames.Length > 3:
                 _showAnimation = true;
                 _anim.Name = "ui-check";
+                if (ShotPreset != null) _anim.Preset = ShotPreset;
                 MarkAnim();
                 _shotStage = 2;
                 _shotFrame = 0;

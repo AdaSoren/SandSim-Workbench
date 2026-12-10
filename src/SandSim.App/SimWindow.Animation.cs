@@ -44,6 +44,11 @@ public sealed partial class SimWindow
     private readonly ExportProgress _animProgress = new();
     private bool _animOverlayFromView = true;
     private double _animSolvedFast = double.NaN;
+    private FastestMover.Result? _animMover;
+    private MoverTrack? _animMoverTrack;
+    private string? _animMoverKey;
+    private object? _animMoverFrames;
+    private bool _animShowSpeed = true;
 
     // Recording density (Event timeline panel).
     private bool _adaptiveOn;
@@ -93,10 +98,26 @@ public sealed partial class SimWindow
                 _animSolvedFast = double.NaN;
             }
         }
+        else if (_anim.Preset == "mover")
+        {
+            var probe = new AnimationClip(_anim, frames, tracks, launched);
+            // The per-frame measurement is the slow part; rates, ramp and target only rebuild the keys.
+            string key = FastestMover.MeasureKey(probe);
+            if (_animMoverTrack == null || key != _animMoverKey || !ReferenceEquals(frames, _animMoverFrames))
+            {
+                _animMoverTrack = FastestMover.MeasureClip(probe);
+                _animMoverKey = key;
+                _animMoverFrames = frames;
+            }
+            _animMover = FastestMover.ForClip(probe, _animMoverTrack);
+            _anim.Keys = _animMover.Keys;
+            _animSolvedFast = _animMover.FastRate;
+        }
         else if (_anim.Preset == "constant" && _anim.Keys.Count != 1)
         {
             _anim.Keys = AnimationPresets.Constant(0, _anim.Keys.Count > 0 ? _anim.Keys[0].Rate : 0.01);
         }
+        if (_anim.Preset != "mover") _animMover = null;
         _animClip = new AnimationClip(_anim, frames, tracks, launched);
         _animLaunched = launched;
         _animClipFrames = frames;
@@ -282,13 +303,15 @@ public sealed partial class SimWindow
 
     // ---------------------------------------------------------------- curve
 
-    private static readonly string[] PresetNames = { "auto", "constant", "manual" };
+    private static readonly string[] PresetNames = { "auto", "mover", "constant", "manual" };
+    private static readonly string[] PresetLabels = { "Auto: slow at event starts, fast between", "Fastest mover: slow while fast things fly", "Constant rate", "Manual keys" };
+    private static readonly string[] MoverSources = { "auto", "speed", "bodies", "displacement" };
 
     private void DrawAnimCurve(AnimationClip clip)
     {
         int preset = Math.Max(0, Array.IndexOf(PresetNames, _anim.Preset));
-        ImGui.SetNextItemWidth(260);
-        if (ImGui.Combo("Preset", ref preset, new[] { "Auto: slow at event starts, fast between", "Constant rate", "Manual keys" }, 3))
+        ImGui.SetNextItemWidth(300);
+        if (ImGui.Combo("Preset", ref preset, PresetLabels, PresetLabels.Length))
         {
             _anim.Preset = PresetNames[preset];
             MarkAnim();
@@ -325,6 +348,10 @@ public sealed partial class SimWindow
             if (ImGui.InputDouble("Quiet gaps take (video s)", ref gap, 0, 0, "%.3g")) { o.GapVideoS = Math.Max(0, gap); MarkAnim(); }
             ImGui.TextDisabled("Event start = predicted contact for projectiles, first Running frame otherwise. Edit any key below to switch to manual.");
         }
+        else if (_anim.Preset == "mover")
+        {
+            DrawMoverControls();
+        }
         else if (_anim.Preset == "constant" && _anim.Keys.Count > 0)
         {
             var k = _anim.Keys[0];
@@ -344,6 +371,66 @@ public sealed partial class SimWindow
             MarkAnim();
         }
         if (ImGui.IsItemHovered()) ImGui.SetTooltip("Multiply every key's rate by one factor so the clip lasts this long (holds keep their length). Switches to manual keys.");
+    }
+
+    private void DrawMoverControls()
+    {
+        var o = _anim.Mover;
+        var m = _animMover;
+        RateSlider("Slowest rate##mv", () => o.SlowRate, v => o.SlowRate = v);
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Rate while the fastest mover is at or above the reference speed.");
+        ImGui.SameLine();
+        double tgt = o.TargetDurationS;
+        ImGui.SetNextItemWidth(90);
+        if (ImGui.InputDouble("Target length (s)##mv", ref tgt, 0, 0, "%.3g")) { o.TargetDurationS = Math.Max(0, tgt); MarkAnim(); }
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("The fastest rate (when still) is solved so the clip lasts this long. 0 = use the fastest rate as set. The slowest rate is never changed to fit.");
+        if (o.TargetDurationS <= 0) RateSlider("Fastest rate##mv", () => o.FastRate, v => o.FastRate = v);
+        else ImGui.TextDisabled($"Fastest rate (when still) solved: {TimeCurve.FormatRate(_animSolvedFast)}");
+
+        double refS = o.ReferenceSpeedMs;
+        ImGui.SetNextItemWidth(90);
+        if (ImGui.InputDouble("Reference speed (m/s)##mv", ref refS, 0, 0, "%.4g")) { o.ReferenceSpeedMs = Math.Max(0, refS); MarkAnim(); }
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip($"At or above this speed: the slowest rate. 0 = the launched projectile's speed, else {FastestMover.DefaultReferenceSpeedMs:0} m/s.");
+        if (o.ReferenceSpeedMs <= 0 && m != null) { ImGui.SameLine(); ImGui.TextDisabled($"using {m.ReferenceSpeedMs:0.#} m/s"); }
+        ImGui.SameLine();
+        double still = o.StillSpeedMs;
+        ImGui.SetNextItemWidth(70);
+        if (ImGui.InputDouble("Still below (m/s)##mv", ref still, 0, 0, "%.3g")) { o.StillSpeedMs = Math.Max(0, still); MarkAnim(); }
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip($"At or below this speed things count as still: the fastest rate. Between still and reference the rate falls linearly in log-log. 0 = reference / {FastestMover.AutoStillRatio:0}.");
+        if (o.StillSpeedMs <= 0 && m != null) { ImGui.SameLine(); ImGui.TextDisabled($"using {m.StillSpeedMs:0.#} m/s"); }
+
+        double ramp = o.RampVideoS;
+        ImGui.SetNextItemWidth(70);
+        if (ImGui.InputDouble("Ramp (video s per x10)##mv", ref ramp, 0, 0, "%.3g")) { o.RampVideoS = Math.Max(0, ramp); MarkAnim(); }
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Smoothing: the rate changes by at most x10 per this many seconds of video. Slow motion starts early enough to be fully slow when the fast thing appears and is never averaged away. 0 = follow every frame.");
+        ImGui.SameLine();
+        int minCells = o.MinCells;
+        ImGui.SetNextItemWidth(70);
+        if (ImGui.InputInt("Min cells##mv", ref minCells)) { o.MinCells = Math.Max(1, minCells); MarkAnim(); }
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Outliers: a speed counts only if at least this many cells reach it (and at least the top-fraction of moving cells), or a body of at least this many cells has it.");
+        ImGui.SameLine();
+        double top = o.TopFraction * 100;
+        ImGui.SetNextItemWidth(60);
+        if (ImGui.InputDouble("Top %##mv", ref top, 0, 0, "%.3g")) { o.TopFraction = Math.Clamp(top / 100, 0, 1); MarkAnim(); }
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Outliers: the speed reported is the one reached by this percentage of the moving cells (0.5 = the 99.5th percentile).");
+
+        int src = Math.Max(0, Array.IndexOf(MoverSources, o.Source));
+        ImGui.SetNextItemWidth(130);
+        if (ImGui.Combo("Speed from##mv", ref src, new[] { "auto", "Speed overlay", "body velocities", "cell displacement" }, MoverSources.Length)) { o.Source = MoverSources[src]; MarkAnim(); }
+        ImGui.SameLine();
+        bool crop = o.CropOnly;
+        if (ImGui.Checkbox("Only inside the frame##mv", ref crop)) { o.CropOnly = crop; MarkAnim(); }
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Count only movers inside the framed (cropped) region; debris that has flown out of shot does not keep the clip slow.");
+        ImGui.SameLine();
+        ImGui.Checkbox("Speed line##mv", ref _animShowSpeed);
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Draw the measured fastest-mover speed as a faint line on the rate plot (right-hand scale, m/s).");
+
+        if (m != null)
+        {
+            var colour = m.Track.Source is MoverSource.SpeedOverlay or MoverSource.Bodies ? new Vector4(0.6f, 0.8f, 0.6f, 1f) : new Vector4(1f, 0.75f, 0.3f, 1f);
+            ImGui.TextColored(colour, $"Speed from: {m.Track.Note}. Fastest seen {m.Track.MaxSpeedMs:0.#} m/s over {m.Track.Samples.Count} frames, {_anim.Keys.Count} keys.");
+        }
+        ImGui.TextDisabled("Keys are regenerated from the recording; edit any key below to switch to manual.");
     }
 
     private void RateSlider(string label, Func<double> get, Action<double> set)
@@ -403,17 +490,20 @@ public sealed partial class SimWindow
             if (prev is { } q) dl.AddLine(q, pt, Col(c.R, c.G, c.B), 2f);
             prev = pt;
         }
+        if (_animMover is { } mv && _animShowSpeed && mv.Track.Samples.Count > 0)
+            DrawSpeedLine(dl, p, w, h, curve, mv);
         foreach (var m in clip.Moments)
         {
             if (m.StartS < curve.StartSimS || m.StartS > curve.EndSimS) continue;
             float x = p.X + (float)(curve.VideoTimeAt(m.StartS) / D) * w;
             dl.AddLine(new Vector2(x, p.Y), new Vector2(x, p.Y + h), Col(255, 220, 90, 160));
         }
+        bool manyKeys = _anim.Keys.Count > 40; // the mover preset makes one per recorded frame: dots would hide the curve
         foreach (var k in _anim.Keys)
         {
             if (k.SimTimeS < curve.StartSimS || k.SimTimeS > curve.EndSimS) continue;
             float x = p.X + (float)(curve.VideoTimeAt(k.SimTimeS) / D) * w;
-            dl.AddCircleFilled(new Vector2(x, Y(k.Rate)), 3.5f, Col(240, 240, 255));
+            dl.AddCircleFilled(new Vector2(x, Y(k.Rate)), manyKeys ? 1.5f : 3.5f, Col(240, 240, 255, manyKeys ? 120 : 255));
         }
         float px = p.X + (float)(_animVideoT / D) * w;
         dl.AddLine(new Vector2(px, p.Y), new Vector2(px, p.Y + h), Col(255, 255, 255), 1.5f);
@@ -423,7 +513,37 @@ public sealed partial class SimWindow
             _animVideoT = Math.Clamp((ImGui.GetMousePos().X - p.X) / w, 0, 1) * D;
             _animPlaying = false;
         }
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Rate (log scale) against video time. Dots are keys, yellow lines event starts. Click or drag to scrub.");
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Rate (log scale) against video time. Dots are keys, yellow lines event starts. Click or drag to scrub." +
+                             (_animMover != null && _animShowSpeed ? "\nFaint blue: fastest-mover speed (log scale between the still and reference guides)." : ""));
+    }
+
+    /// <summary>The measured fastest-mover speed (log scale, right-hand labels) as a faint line over the rate plot.</summary>
+    private void DrawSpeedLine(ImDrawListPtr dl, Vector2 p, float w, float h, TimeCurve curve, FastestMover.Result mv)
+    {
+        double D = Math.Max(1e-9, curve.DurationS);
+        double still = Math.Max(1e-6, mv.StillSpeedMs);
+        double top = Math.Max(Math.Max(mv.ReferenceSpeedMs, mv.Track.MaxSpeedMs), still * 10);
+        double smin = Math.Floor(Math.Log10(still)), smax = Math.Ceiling(Math.Log10(top));
+        float Y(double speed) => p.Y + h - 4 - (float)((Math.Clamp(Math.Log10(Math.Max(speed, 1e-12)), smin, smax) - smin) / (smax - smin)) * (h - 8);
+        uint line = Col(120, 200, 255, 110);
+        Vector2? prev = null;
+        foreach (var s in mv.Track.Samples)
+        {
+            if (s.SimTimeS < curve.StartSimS || s.SimTimeS > curve.EndSimS) continue;
+            var pt = new Vector2(p.X + (float)(curve.VideoTimeAt(s.SimTimeS) / D) * w, Y(s.SpeedMs));
+            if (prev is { } q) dl.AddLine(q, pt, line, 1f);
+            prev = pt;
+        }
+        // Reference and still speeds as dotted guides, labelled on the right.
+        uint guide = Col(120, 200, 255, 60);
+        foreach (var (speed, label) in new[] { (mv.ReferenceSpeedMs, $"{mv.ReferenceSpeedMs:0.#} m/s ref"), (still, $"{still:0.###} m/s still") })
+        {
+            float y = Y(speed);
+            for (float x = p.X; x < p.X + w; x += 8) dl.AddLine(new Vector2(x, y), new Vector2(Math.Min(x + 4, p.X + w), y), guide);
+            var size = ImGui.CalcTextSize(label);
+            dl.AddText(new Vector2(p.X + w - size.X - 3, Math.Clamp(y - size.Y - 1, p.Y, p.Y + h - size.Y)), Col(120, 200, 255, 150), label);
+        }
     }
 
     private void DrawKeyTable(AnimationClip clip)
@@ -661,7 +781,7 @@ public sealed partial class SimWindow
                 _animResPreset = Math.Max(0, Array.FindIndex(Resolutions, x => x.W == _anim.Render.Width && x.H == _anim.Render.Height));
                 if (Resolutions[_animResPreset].W != _anim.Render.Width) _animResPreset = Resolutions.Length - 1;
                 MarkAnim();
-                _animMessage = "Loaded " + _animSpecPath + (_anim.Preset == "auto" ? " (auto preset: keys are regenerated for this recording)" : "");
+                _animMessage = "Loaded " + _animSpecPath + (_anim.Preset is "auto" or "mover" ? $" ({_anim.Preset} preset: keys are regenerated for this recording)" : "");
             }
             catch (Exception e) { _animMessage = "Load failed: " + e.Message; }
         }

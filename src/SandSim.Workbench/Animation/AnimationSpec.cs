@@ -138,9 +138,11 @@ public sealed class AnimationSpec
     public double LeadS { get; set; } = 0.001;
     public double TailS { get; set; }
     public RateEasing Easing { get; set; } = RateEasing.Smooth;
-    /// <summary>Preset that made the keys: "auto", "constant", or "manual" (keys edited by hand).</summary>
+    /// <summary>Preset that made the keys: "auto", "mover" (fastest mover), "constant", or "manual" (keys edited by hand).</summary>
     public string Preset { get; set; } = "auto";
     public AutoPresetOptions Auto { get; set; } = new();
+    /// <summary>Settings for the "mover" preset (rate follows the fastest mover).</summary>
+    public MoverPresetOptions Mover { get; set; } = new();
     public List<RateKey> Keys { get; set; } = new();
     public AnimationRenderOptions Render { get; set; } = new();
     public AnimationOutputOptions Output { get; set; } = new();
@@ -191,6 +193,15 @@ public sealed class AnimationSpec
         foreach (var k in Keys) { k.Rate = Math.Clamp(k.Rate, TimeCurve.MinRate, TimeCurve.MaxRate); if (!(k.HoldS >= 0) || !double.IsFinite(k.HoldS)) k.HoldS = 0; }
         Keys.Sort((a, b) => a.SimTimeS.CompareTo(b.SimTimeS));
         Auto ??= new();
+        Mover ??= new();
+        Mover.Source = string.IsNullOrWhiteSpace(Mover.Source) ? "auto" : Mover.Source.Trim().ToLowerInvariant();
+        if (!(Mover.StillSpeedMs >= 0) || !double.IsFinite(Mover.StillSpeedMs)) Mover.StillSpeedMs = 0; // 0 = automatic
+        if (!(Mover.ReferenceSpeedMs >= 0) || !double.IsFinite(Mover.ReferenceSpeedMs)) Mover.ReferenceSpeedMs = 0;
+        if (!(Mover.RampVideoS >= 0) || !double.IsFinite(Mover.RampVideoS)) Mover.RampVideoS = 0;
+        if (!(Mover.TopFraction >= 0) || !double.IsFinite(Mover.TopFraction)) Mover.TopFraction = 0;
+        Mover.TopFraction = Math.Min(Mover.TopFraction, 1);
+        Mover.MinCells = Math.Max(1, Mover.MinCells);
+        if (!(Mover.TargetDurationS >= 0) || !double.IsFinite(Mover.TargetDurationS)) Mover.TargetDurationS = 0;
         Render ??= new();
         Render.Effects ??= new();
         Output ??= new();

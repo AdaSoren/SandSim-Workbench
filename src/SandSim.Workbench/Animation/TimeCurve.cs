@@ -140,8 +140,13 @@ public sealed class TimeCurve
         if (k.Length == 0) return 1;
         if (simTimeS <= k[0].SimTimeS) return k[0].Rate;
         if (simTimeS >= k[^1].SimTimeS) return k[^1].Rate;
-        int hi = 1;
-        while (hi < k.Length && k[hi].SimTimeS < simTimeS) hi++;
+        // First key with SimTimeS >= t (binary search: the fastest-mover preset makes hundreds of keys).
+        int lo0 = 1, hi = k.Length - 1;
+        while (lo0 < hi)
+        {
+            int mid = (lo0 + hi) >> 1;
+            if (k[mid].SimTimeS < simTimeS) lo0 = mid + 1; else hi = mid;
+        }
         var a = k[hi - 1];
         var b = k[hi];
         double span = b.SimTimeS - a.SimTimeS;

@@ -17,7 +17,7 @@ using SandSim.Workbench;
 
 if (args.Length == 0 || args[0] is "-h" or "--help" or "help")
 {
-    Console.WriteLine("Usage:\n  SandSim.Runner run <scenario.json> [--out DIR] [--model NAME] [--fail-on-audit]\n  SandSim.Runner bench <scenario.json> [--scene S] [--model NAME] [--runs N] [--warmup N] [--seed N] [--threads N|off] [--parallel N] [--battle N] [--out DIR]\n  SandSim.Runner list\n  SandSim.Runner views [--model NAME] [--scene S] [--steps N] [--dt S] [--out DIR]   PNGs of the material, pressure, Game and Phase views\n  SandSim.Runner smoke [--model NAME] [--steps N]\n  SandSim.Runner anim --model NAME (--scene S | --scenario FILE) [--spec anim.json] [--out DIR] [--name N] [--width W --height H --fps 30|60] [--target S] [--max-sim S] [--wall-cap S] [--fine S --fine-span S | --no-adaptive] [--budget N] [--mem-mb MB] [--after S] [--overlay K] [--gif] [--stills 0.2,0.5]\n  SandSim.Runner example projectile|laser|blast|scenario\n\n--harness is accepted as an alias of --model. Models: stub plus models/*/model.json.");
+    Console.WriteLine("Usage:\n  SandSim.Runner run <scenario.json> [--out DIR] [--model NAME] [--fail-on-audit]\n  SandSim.Runner bench <scenario.json> [--scene S] [--model NAME] [--runs N] [--warmup N] [--seed N] [--threads N|off] [--parallel N] [--battle N] [--out DIR]\n  SandSim.Runner list\n  SandSim.Runner views [--model NAME] [--scene S] [--steps N] [--dt S] [--out DIR]   PNGs of the material, pressure, Game and Phase views\n  SandSim.Runner smoke [--model NAME] [--steps N]\n  SandSim.Runner anim --model NAME (--scene S | --scenario FILE) [--spec anim.json] [--out DIR] [--name N] [--width W --height H --fps 30|60] [--target S] [--max-sim S] [--wall-cap S] [--fine S --fine-span S | --no-adaptive] [--budget N] [--mem-mb MB] [--after S] [--overlay K] [--gif] [--stills 0.2,0.5] [--preset auto|mover|constant] [--ref-speed M/S] [--still M/S] [--ramp VIDEO_S] [--mover-source auto|speed|bodies|displacement]\n  SandSim.Runner example projectile|laser|blast|scenario\n\n--harness is accepted as an alias of --model. Models: stub plus models/*/model.json.");
     return 0;
 }
 
@@ -192,6 +192,11 @@ switch (args[0])
         if (Opt("--overlay") is string ov) o.Overlay = Enum.Parse<OverlayKind>(ov, ignoreCase: true);
         if (Opt("--stills") is string st) o.Stills = st.Split(',').Select(D).ToArray();
         o.Gif = Array.IndexOf(args, "--gif") > 0;
+        if (Opt("--preset") is string pr) o.Preset = pr;
+        if (Opt("--ref-speed") is string rsp) o.RefSpeedMs = D(rsp);
+        if (Opt("--still") is string sti) o.StillSpeedMs = D(sti);
+        if (Opt("--ramp") is string rmp) o.RampVideoS = D(rmp);
+        if (Opt("--mover-source") is string msrc) o.MoverSource = msrc;
         return AnimCommand.Run(catalog, neutral, o, Console.Out);
     }
 

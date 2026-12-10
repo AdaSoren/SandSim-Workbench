@@ -39,6 +39,9 @@ public static class AnimCommand
         public bool Gif;
         public double[] Stills = { 0.15, 0.4, 0.75 };
         public OverlayKind? Overlay;
+        public string? Preset;            // "auto" (default), "mover", "constant"; overrides the spec file's preset
+        public double? RefSpeedMs, StillSpeedMs, RampVideoS;
+        public string? MoverSource;
     }
 
     public static int Run(ModelCatalog catalog, IReadOnlyList<WorkbenchScene> neutral, Options o, TextWriter log)
@@ -117,6 +120,7 @@ public static class AnimCommand
             spec.Name = o.Name;
             spec.Render.Width = o.Width; spec.Render.Height = o.Height; spec.Render.Fps = o.Fps;
             spec.Auto.TargetDurationS = o.TargetS;
+            spec.Mover.TargetDurationS = o.TargetS;
             spec.Output.Gif = o.Gif;
             if (o.Overlay is OverlayKind ov) spec.Render.Overlay = ov;
         }
@@ -124,6 +128,11 @@ public static class AnimCommand
         spec.Scene = snap.CurrentSceneId;
         spec.Output.Folder = o.Out;
         if (o.AfterS > 0 && o.SpecPath == null) spec.TailS = o.AfterS + 1e-9; // include the recorded settling
+        if (o.Preset != null) spec.Preset = o.Preset.Trim().ToLowerInvariant();
+        if (o.RefSpeedMs is double rs) spec.Mover.ReferenceSpeedMs = rs;
+        if (o.StillSpeedMs is double st) spec.Mover.StillSpeedMs = st;
+        if (o.RampVideoS is double rp) spec.Mover.RampVideoS = rp;
+        if (o.MoverSource != null) spec.Mover.Source = o.MoverSource;
         spec.Normalise();
         var tracks = s.Tracks;
         var launched = s.LaunchedEventIds;
@@ -135,6 +144,23 @@ public static class AnimCommand
                 : (AnimationPresets.Auto(probe.SlowMoments, probe.StartSimS, probe.EndSimS, spec.Auto, spec.Easing), spec.Auto.FastRate);
             spec.Keys = keys;
             log.WriteLine($"auto preset: slow {TimeCurve.FormatRate(spec.Auto.SlowRate)}, fast {TimeCurve.FormatRate(fast)}; {keys.Count} keys");
+        }
+        else if (spec.Preset == "mover")
+        {
+            var probe = new AnimationClip(spec, frames, tracks, launched);
+            var mw = Stopwatch.StartNew();
+            var mv = FastestMover.ForClip(probe);
+            spec.Keys = mv.Keys;
+            log.WriteLine($"fastest-mover preset: speed from {mv.Track.Note}; fastest {mv.Track.MaxSpeedMs:0.#} m/s over {mv.Track.Samples.Count} frames; " +
+                          $"reference {mv.ReferenceSpeedMs:0.#} m/s, still {mv.StillSpeedMs:0.###} m/s{(spec.Mover.StillSpeedMs > 0 ? "" : " (auto)")}; slow {TimeCurve.FormatRate(spec.Mover.SlowRate)}, fast {TimeCurve.FormatRate(mv.FastRate)}; " +
+                          $"{mv.Keys.Count} keys ({mw.Elapsed.TotalSeconds:F1} s)");
+            // The measured speeds and resulting rates, for checking.
+            Directory.CreateDirectory(o.Out);
+            var csv = new StringBuilder("sim_s,speed_ms,rate\n");
+            var c = spec.BuildCurve(probe.StartSimS, probe.EndSimS);
+            foreach (var smp in mv.Track.Samples)
+                csv.Append(FormattableString.Invariant($"{smp.SimTimeS:R},{smp.SpeedMs:G6},{c.RateAt(smp.SimTimeS):G6}\n"));
+            File.WriteAllText(Path.Combine(o.Out, "mover-speed.csv"), csv.ToString());
         }
         var clip = new AnimationClip(spec, frames, tracks, launched);
         log.WriteLine($"{clip.Moments.Count} events in the clip; slow motion for event(s) {string.Join(", ", clip.SlowMoments.Select(m => m.EventId))}");

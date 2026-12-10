@@ -43,6 +43,9 @@ src/SandSim.Runner/AnimCommand.cs        `SandSim.Runner anim`: record headless 
      secondary "impact of body N" events for debris and crates within 1 s. Slowing down for each of those gave a
      206 s clip. **Slow down for every event** (`auto.slowFor: "all"`) restores that behaviour. Every event still shows
      on the scrub bar as a small tick.
+   - **Fastest mover: slow while fast things fly**: the rate follows the fastest thing moving at each moment. It
+     is slow while something fast is in the air and speeds up as things settle, even where no event starts. See
+     [Fastest mover](#fastest-mover) below.
    - **Constant rate**: one rate for the whole clip.
    - **Manual keys**: editing any key switches to this. Each key has a sim time (ms), a rate, an optional **hold**
      (a freeze frame of that many video seconds) and an optional label. You can also use **Add key at playhead**,
@@ -84,7 +87,7 @@ src/SandSim.Runner/AnimCommand.cs        `SandSim.Runner anim`: record headless 
      blend weight.
    ffmpeg is `/usr/bin/ffmpeg` if present, else `ffmpeg` on PATH, or `output.ffmpeg` in the spec. The default folder
    is `~/SandSimAnimations/<name>-<yyyyMMdd-HHmmss>/`.
-8. **Save spec / Load spec** keeps everything above as JSON. With an **auto** spec, loading it into a new recording
+8. **Save spec / Load spec** keeps everything above as JSON. With an **auto** or **mover** spec, loading it into a new recording
    regenerates the keys for that recording. With a **manual** spec, the keys are used as saved (they are in sim
    seconds, so they only make sense for a similar recording).
 
@@ -100,6 +103,11 @@ end of the event with adaptive recording (`--fine 5e-5 --fine-span 3e-3`; turn i
 at `--max-sim` seconds of sim or a `--wall-cap` of wall time. Then it exports and writes `still-N.png` at `--stills`
 fractions of the clip.
 
+`--preset mover` uses the fastest-mover curve instead of auto (`--target` sets its target length too). It also takes
+`--ref-speed M/S`, `--still M/S`, `--ramp VIDEO_S` and `--mover-source auto|speed|bodies|displacement`. The log line
+says which data the speed came from. `mover-speed.csv` in the output folder lists, for each recorded frame, the sim
+time, the measured speed and the resulting rate. `--preset` also overrides the preset of a `--spec` file.
+
 UI check (dev): `xvfb-run -a dotnet run --project src/SandSim.App -- --model stub --shot out.png` launches a laser
 pulse, plays it out, opens the Animation window at 40 % of the clip, reads the window back to `out.png` and exits.
 This caught an ImGui assertion (`EnterReturnsTrue` on InputDouble) that unit tests can't reach.
@@ -114,9 +122,11 @@ This caught an ImGui assertion (`EnterReturnsTrue` on InputDouble) that unit tes
   "startSimS": null, "endSimS": null,    // null = from the events
   "leadS": 0.001, "tailS": 0,
   "easing": "smooth",                    // smooth | logLinear | step
-  "preset": "auto",                      // auto | constant | manual
+  "preset": "auto",                      // auto | mover | constant | manual
   "auto": { "slowRate": 0.001, "fastRate": 0.1, "slowLeadS": 0.0005, "slowSpanS": 0.002,
             "rampS": 0.01, "gapVideoS": 0.75, "slowFor": "launched", "targetDurationS": 10 },
+  "mover": { "slowRate": 0.001, "fastRate": 0.1, "referenceSpeedMs": 0, "stillSpeedMs": 0, "rampVideoS": 0.5,
+             "minCells": 4, "topFraction": 0.005, "source": "auto", "cropOnly": true, "targetDurationS": 10 },
   "keys": [ { "simTimeS": 0.0123, "rate": 0.001, "holdS": 0.5, "label": "impact" }, { "simTimeS": 0.05, "rate": 2 } ],
   "render": { "overlay": "material", "width": 1280, "height": 720, "fps": 30, "interpolation": "blend",
               "crop": "event", "cropMargin": 0.35,
@@ -134,6 +144,50 @@ How the time curve maps time: keys sit on the sim-time axis. Between keys, log(r
 video time is ∫ dt / rate over sim time, plus holds. The integral is tabulated (96 Gauss-Legendre samples per key
 segment) and inverted by binary search, so lookups are cheap. The tests check it against the closed form for a
 log-linear ramp.
+
+## Fastest mover
+
+The **Fastest mover** preset (`"preset": "mover"`) sets the rate from how fast things are moving, frame by frame.
+It sits next to Auto and Constant and does not change them.
+
+1. **Measure: the fastest mover in each recorded frame**, inside the framed region (**Only inside the frame**, on
+   by default, so debris that has left the shot doesn't keep the clip slow). The data source is chosen in this order
+   (**Speed from**: auto), and the window shows which one was used:
+   - **Speed overlay** (m/s per cell), if the recording has it. claude-code-v2 records it. Each frame's speed is the
+     one reached by the k-th fastest moving cell, where k = max(**Min cells** (4), **Top %** (0.5 %) of the moving
+     cells). That is the 99.5th percentile, but never fewer than 4 cells, so one bad cell can't make the clip
+     slow. Cells at or below 1 m/s don't count as moving. Body velocities are added on top when the model reports
+     bodies. Frames without the overlay are skipped.
+   - **Body velocities**, if there is no Speed overlay but the model reports bodies (the stub does). The fastest
+     body whose centre is in the frame counts. A body smaller than Min cells is ignored, but a body reported with
+     0 cells (size unknown, as the stub's projectile is) counts.
+   - **Cell displacement** (rough), if there is neither. Material changes between consecutive recorded frames: the
+     typical run of changed cells along rows and along columns, whichever is smaller, divided by the frame gap.
+     This undercounts small fast things (a run can't be longer than the mover) and counts melting or burning as
+     motion. The UI shows it in amber.
+   - None (one frame, nothing recorded): the clip plays at the fast rate.
+   Speeds above 100 km/s are treated as bad data.
+2. **Map speed to rate**, linearly in log-log. At or above the **Reference speed**, the rate is the **Slowest
+   rate** (x0.001). At or below **Still below**, it is the **Fastest rate**. In between, log(rate) falls linearly
+   with log(speed), so the mapping is monotonic and clamped. Reference speed 0 (default) means the launched
+   projectile's speed, else 1000 m/s. Still below 0 (default) means reference / 20, i.e. 50 m/s for a 1 km/s
+   slug. The first version used a fixed 1 m/s. On ship-modular (zero-G) that never let the clip speed up, because
+   debris keeps flying at ~300 m/s for the whole second (see the demo below).
+3. **Smooth** with **Ramp** (0.5 video seconds per ×10). The rate may change by at most one decade per that much
+   *video* time, measured with the smoothed rates themselves. A backward pass starts slow motion early enough to be
+   fully slow when the fast thing appears; a forward pass lets the rate climb back gradually afterwards. Smoothing
+   only ever lowers the rate, so slow motion is never averaged away. The limit holds at every instant for
+   log-linear easing; with the default smooth easing it can peak about 1.5× higher in the middle of a key segment.
+4. **Keys**: one per recorded frame, with runs of equal rate thinned out. They are eased by the spec's easing like
+   any other keys, so the rate plot, scrub bar, dial and export all use this curve. With **Target length** (10 s)
+   set, the fastest rate is solved (bisection in log space) so the clip lasts that long. The slowest rate is never
+   changed to fit. The keys are regenerated whenever the recording or a setting changes. Editing a key switches to
+   manual.
+5. **Rate plot**: with **Speed line** on, the measured speed is drawn as a faint blue line on its own log scale,
+   between dotted *still* and *reference* guides, so you can see the rate answer the speed.
+
+In the app, the measurement (the slow part: one pass over the Speed overlay per frame) is cached and redone only when
+the range, the frame, the source or the outlier settings change. Rates, ramp and target only rebuild the keys.
 
 ## Recording density
 
@@ -184,6 +238,19 @@ Limits:
 - frame sampling: blend, hold, nearest, clamping;
 - adaptive step: the cap, and the estimate against simulated stepping.
 
+`FastestMoverTests.cs` covers the fastest-mover preset:
+
+- the mapping: monotonic and clamped over nine decades of speed, linear in log-log, the ends and NaN;
+- smoothing: only ever slower, fully slow while the fast thing flies, starts before it, back to fast far away, the
+  log-rate slope per video second stays under the ramp limit, and 0 is the identity;
+- keys and target length: the solved fastest rate hits the target and the slowest rate is kept;
+- measurement: outlier cells and out-of-region cells ignored, the source order (Speed overlay, bodies,
+  displacement, none) with its UI note, a requested source that wasn't recorded, and bodies off-grid, too small or
+  of unknown size;
+- the spec: mover round trip, older specs without `mover`, clamping hand edits;
+- existing modes unchanged: `TimeCurve.RateAt` now uses binary search (the mover makes hundreds of keys), checked
+  against the old linear scan on 300 random keys for all three easings.
+
 `AnimationSessionTests.cs` runs the real session on the stub:
 
 - adaptive recording gives fine frames first and coarse ones later;
@@ -222,3 +289,24 @@ Limits:
     slow-down too? `EventStatus` carries no speed or mass, so that would need a contract addition or name parsing.
 13. **Series of events**: quiet gaps between events are crossed in about 0.75 s. Would you rather they were cut out
     entirely (a jump cut with a "+2.3 s" card)?
+
+### Fastest mover
+
+14. **Reference speed = the launched projectile's speed** (else 1000 m/s) gets the slowest rate, x0.001. Is "as
+    slow as the auto preset's impact" right, or should the projectile itself (at 1 km/s, 1 m per second of video
+    at x0.001) be allowed to look faster than the debris?
+15. **Still below = reference / 20** (50 m/s for a 1 km/s slug) gets the fastest rate. A fixed 1 m/s gave an 89 s
+    clip on ship-modular, because zero-G debris never slows. Is a ratio to the projectile speed right, or would you
+    rather the still speed came from the scene (e.g. lower with gravity, where things do settle)?
+16. **Mapping linear in log-log** between still and reference. An alternative is rate ∝ 1/speed, i.e. a constant
+    on-screen speed for the fastest mover, clamped to [slowest, fastest]. That keeps the fastest thing moving at the
+    same pixels per second throughout, but it ties the slope to the slowest/fastest ratio. Do you prefer that?
+17. **Outliers**: the 99.5th percentile of the moving cells, but at least 4 cells, inside the frame. Is that enough
+    to stop single-cell gas or spall from keeping the clip slow, or should it be mass-weighted (Density overlay)?
+18. **Ramp 0.5 video s per ×10**: going from x0.001 to x0.1 takes about 1 s of video each way. Faster or slower?
+19. **Target length 10 s** solves the fastest rate, same as auto. When the slow parts alone are longer than the target
+    (a long fast flight), the clip comes out longer. Should the target also be allowed to raise the slowest rate?
+20. **Default preset** stays *auto*. Should *fastest mover* be the default for v2 models (which record Speed) and auto
+    for the rest?
+21. **Displacement fallback** is rough: it undercounts small fast things and counts melting as motion. For models
+    without Speed or bodies, would you rather the mover preset refused and fell back to auto?
