@@ -25,10 +25,65 @@ public sealed partial class SimWindow
     private int _shotStage;
     private bool _shotNow;
 
+    // SANDSIM_APP_SHOT_SCRIPT=package with SANDSIM_APP_SHOT_PACKAGE=<file.sandpack> [SANDSIM_APP_SHOT_FRAME=N]: load the
+    // package through Load package..., scrub to frame N (default: the last), open the Animation window, screenshot, and
+    // report whether the live sim's time and timeline changed (they must not).
+    // SANDSIM_APP_SHOT_SAVE=<file.sandpack> with the anim script: Save package... after the run, before the screenshot.
+    private string _shotScript = Environment.GetEnvironmentVariable("SANDSIM_APP_SHOT_SCRIPT") ?? "anim";
+    private string? _shotSave = Environment.GetEnvironmentVariable("SANDSIM_APP_SHOT_SAVE");
+    private string? _shotPackage = Environment.GetEnvironmentVariable("SANDSIM_APP_SHOT_PACKAGE");
+    private int? _shotPkgFrame = int.TryParse(Environment.GetEnvironmentVariable("SANDSIM_APP_SHOT_FRAME"), out int sf) ? sf : null;
+
+    /// <summary>--shot-save: Save package... to this file during the anim script.</summary>
+    public string? ShotSave { get => _shotSave; set => _shotSave = value; }
+    /// <summary>--shot-package: run the package script on this file instead of the anim script.</summary>
+    public string? ShotPackage { get => _shotPackage; set { _shotPackage = value; if (value != null) _shotScript = "package"; } }
+    /// <summary>--shot-frame: package frame to show (default the last).</summary>
+    public int? ShotFrame { get => _shotPkgFrame; set => _shotPkgFrame = value; }
+    private double _shotLiveT;
+    private int _shotLiveFrames;
+
+    private void ShotScriptPackage()
+    {
+        switch (_shotStage)
+        {
+            case 0 when _shotFrame > 10 && _sim.HasSim && _session.Busy == null && _session.PendingRequests == 0:
+                _shotLiveT = _sim.SimTime;
+                _shotLiveFrames = _session.Timeline.Published.Length;
+                _pkgPath = _shotPackage ?? _pkgPath;
+                StartLoadPackage();
+                _shotStage = 1;
+                _shotFrame = 0;
+                break;
+            case 1 when _pkg != null:
+            {
+                int n = TimelineFrames.Length;
+                _timelineIndex = _shotPkgFrame is int f ? Math.Clamp(f, 0, n - 1) : n - 1;
+                _showAnimation = true;
+                _shotStage = 2;
+                _shotFrame = 0;
+                break;
+            }
+            case 1 when _pkgLoad == null && _pkg == null && _shotFrame > 5:
+                Console.Error.WriteLine("SANDSIM_APP_SHOT: package did not load: " + _pkgMessage);
+                _shotNow = true;
+                _shotStage = 3;
+                break;
+            case 2 when _shotFrame > 40:
+                Console.WriteLine($"SANDSIM_APP_SHOT: package frame {_timelineIndex}/{TimelineFrames.Length - 1} t = {TimelineFrames[_timelineIndex].SimTime:R} s {TimelineFrames[_timelineIndex].KindLabel}; " +
+                                  $"live sim t {_shotLiveT:R} -> {_sim.SimTime:R} s, live timeline {_shotLiveFrames} -> {_session.Timeline.Published.Length} frames " +
+                                  $"({(_sim.SimTime == _shotLiveT && _session.Timeline.Published.Length == _shotLiveFrames ? "unchanged" : "CHANGED")}); {_pkgMessage}");
+                _shotNow = true;
+                _shotStage = 3;
+                break;
+        }
+    }
+
     private void ShotScript()
     {
         if (_shotPath == null) return;
         _shotFrame++;
+        if (_shotScript == "package") { ShotScriptPackage(); return; }
         switch (_shotStage)
         {
             case 0 when _shotFrame > 10 && _sim.HasSim && _session.Busy == null && _session.PendingRequests == 0:
@@ -61,8 +116,9 @@ public sealed partial class SimWindow
                 break;
             case 2 when _shotFrame == 5:
                 if (_animClip != null) _animVideoT = _animClip.Curve.DurationS * 0.4;
+                if (_shotSave != null) { _pkgPath = _shotSave; StartSavePackage(); }
                 break;
-            case 2 when _shotFrame > 30:
+            case 2 when _shotFrame > 30 && !PackageBusy:
                 _shotNow = true;
                 _shotStage = 3;
                 break;
@@ -85,7 +141,7 @@ public sealed partial class SimWindow
             try
             {
                 SaveWindowPng(_shotPath);
-                Console.WriteLine("SANDSIM_APP_SHOT: wrote " + _shotPath + "; " + _animMessage);
+                Console.WriteLine("SANDSIM_APP_SHOT: wrote " + _shotPath + "; " + _animMessage + (_pkgMessage.Length > 0 ? "; " + _pkgMessage : ""));
             }
             catch (Exception e) { Console.Error.WriteLine("SANDSIM_APP_SHOT failed: " + e.Message); }
             IsAlive = false;

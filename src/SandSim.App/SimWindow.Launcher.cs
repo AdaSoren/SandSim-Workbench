@@ -494,7 +494,7 @@ public sealed partial class SimWindow
     private void DrawProjectileTracks(ImDrawListPtr dl, double simTime)
     {
         uint fly = Col(255, 170, 40, 240), after = Col(255, 170, 40, 110);
-        foreach (var t in _session.Tracks)
+        foreach (var t in ViewTracks)
         {
             if (simTime < t.LaunchTimeS - 1e-12) continue;
             var (x, y, inFlight) = t.PoseAt(simTime);

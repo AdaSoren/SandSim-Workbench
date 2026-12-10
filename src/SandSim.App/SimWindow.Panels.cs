@@ -76,12 +76,13 @@ public sealed partial class SimWindow
         if (_overlay is OverlayKind.Game or OverlayKind.Phase)
         {
             ImGui.Text("Materials");
-            foreach (var m in _sim.Materials)
+            var phases = ViewPhases;
+            foreach (var m in ViewMaterials)
             {
                 ImGui.ColorButton($"##mat{m.Id}", new Vector4(m.R / 255f, m.G / 255f, m.B / 255f, 1f), ImGuiColorEditFlags.NoTooltip, new Vector2(14, 14));
                 ImGui.SameLine();
-                string ph = Phases.BasePhase(m.Id).ToString().ToLowerInvariant();
-                ImGui.Text($"{m.Id}: {m.Name}  ({ph}{(Phases.KnownFromFile(m.Id) ? "" : ", guessed")})");
+                string ph = phases.BasePhase(m.Id).ToString().ToLowerInvariant();
+                ImGui.Text($"{m.Id}: {m.Name}  ({ph}{(phases.KnownFromFile(m.Id) ? "" : ", guessed")})");
             }
             ImGui.Separator();
             if (_overlay == OverlayKind.Game)
@@ -92,13 +93,13 @@ public sealed partial class SimWindow
                 var ch = CompositeViews.Changed;
                 ImGui.TextColored(new Vector4(ch.R / 255f, ch.G / 255f, ch.B / 255f, 1), "■ phase changed");
             }
-            ImGui.TextDisabled(Phases.SourceFile != null ? $"Phases from {Path.GetFileName(Phases.SourceFile)} ({_sim.Model?.DisplayName})" : "No materials.json: phases guessed from material names.");
+            ImGui.TextDisabled(phases.SourceFile != null ? $"Phases from {Path.GetFileName(phases.SourceFile)} ({(_pkg != null ? _pkg.Manifest.ModelDisplayName : _sim.Model?.DisplayName)})" :"No materials.json: phases guessed from material names.");
             ImGui.TextDisabled("Phase = the material's phase (materials.json); empty cells count as gas when they hold gas above 1 Pa.");
         }
         else if (_overlay is OverlayKind.Material or OverlayKind.ChunkDebug)
         {
             ImGui.Text("Materials");
-            foreach (var m in _sim.Materials)
+            foreach (var m in ViewMaterials)
             {
                 ImGui.ColorButton($"##mat{m.Id}", new Vector4(m.R / 255f, m.G / 255f, m.B / 255f, 1f), ImGuiColorEditFlags.NoTooltip, new Vector2(14, 14));
                 ImGui.SameLine();
@@ -482,8 +483,20 @@ public sealed partial class SimWindow
             return;
         }
 
+        DrawPackageRow();
+        ImGui.Separator();
         var frames = TimelineFrames;
         var tl = _session.Timeline;
+        if (ViewingPackage)
+        {
+            // A loaded package: its frames only; the recording settings below belong to the live session.
+            ImGui.Text($"{frames.Length} frames, {System.Linq.Enumerable.Sum(frames, f => f.Bytes) / (1024.0 * 1024.0):F1} MB in memory");
+            if (_pkg!.Manifest.Settings.Decimations > 0) ImGui.TextDisabled($"Decimated {_pkg.Manifest.Settings.Decimations} time(s) when recorded.");
+            if (ImGui.SmallButton("Animate...")) _showAnimation = true;
+            DrawTimelineScrubber(frames, package: true);
+            ImGui.End();
+            return;
+        }
         long bytes = tl.BytesUsed;
         string mem = bytes >= 1 << 20 ? $"{bytes / (1024.0 * 1024.0):F1} MB" : $"{bytes / 1024.0:F0} KB";
         string cap = EventTimeline.DefaultMemoryBudgetBytes >= 1 << 20
@@ -517,7 +530,13 @@ public sealed partial class SimWindow
             ImGui.End();
             return;
         }
+        DrawTimelineScrubber(frames, package: false);
+        ImGui.End();
+    }
 
+    private void DrawTimelineScrubber(TimelineFrame[] frames, bool package)
+    {
+        if (frames.Length == 0) { ImGui.TextDisabled("The package has no frames."); return; }
         int last = frames.Length - 1;
         int idx = Math.Clamp(_timelineIndex, 0, last);
         if (ImGui.SliderInt("Scrub", ref idx, 0, last, $"frame %d / {last}"))
@@ -557,15 +576,18 @@ public sealed partial class SimWindow
             _viewEventId = 0;
             _timelineIndex = Math.Min(last, Math.Clamp(_timelineIndex, 0, last) + 1);
         }
-        ImGui.SameLine();
-        if (ImGui.Button("Live"))
-            GoLive();
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Return to the live sim. Scrubbing never steps, loads or pauses the sim.");
-        ImGui.SameLine();
-        if (ImGui.Button("Clear"))
+        if (!package)
         {
-            _session.Timeline.Clear();
-            GoLive();
+            ImGui.SameLine();
+            if (ImGui.Button("Live"))
+                GoLive();
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip("Return to the live sim. Scrubbing never steps, loads or pauses the sim.");
+            ImGui.SameLine();
+            if (ImGui.Button("Clear"))
+            {
+                _session.Timeline.Clear();
+                GoLive();
+            }
         }
 
         ImGui.SliderFloat("Playback (frames/s)", ref _timelineFps, 1f, 60f, "%.0f");
@@ -587,6 +609,5 @@ public sealed partial class SimWindow
             }
             ImGui.EndTable();
         }
-        ImGui.End();
     }
 }

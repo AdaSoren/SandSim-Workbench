@@ -17,7 +17,7 @@ using SandSim.Workbench;
 
 if (args.Length == 0 || args[0] is "-h" or "--help" or "help")
 {
-    Console.WriteLine("Usage:\n  SandSim.Runner run <scenario.json> [--out DIR] [--model NAME] [--fail-on-audit]\n  SandSim.Runner bench <scenario.json> [--scene S] [--model NAME] [--runs N] [--warmup N] [--seed N] [--threads N|off] [--parallel N] [--battle N] [--out DIR]\n  SandSim.Runner list\n  SandSim.Runner views [--model NAME] [--scene S] [--steps N] [--dt S] [--out DIR]   PNGs of the material, pressure, Game and Phase views\n  SandSim.Runner smoke [--model NAME] [--steps N]\n  SandSim.Runner anim --model NAME (--scene S | --scenario FILE) [--spec anim.json] [--out DIR] [--name N] [--width W --height H --fps 30|60] [--target S] [--max-sim S] [--wall-cap S] [--fine S --fine-span S | --no-adaptive] [--budget N] [--mem-mb MB] [--after S] [--overlay K] [--gif] [--stills 0.2,0.5] [--preset auto|mover|constant] [--ref-speed M/S] [--still M/S] [--ramp VIDEO_S] [--mover-source auto|speed|bodies|displacement] [--mover-mapping log|inverse] [--interp blend|hold|nearest] [--ab mapping|interp] [--stills-sim S,S]\n  SandSim.Runner example projectile|laser|blast|scenario\n\n--harness is accepted as an alias of --model. Models: stub plus models/*/model.json.");
+    Console.WriteLine("Usage:\n  SandSim.Runner run <scenario.json> [--out DIR] [--model NAME] [--fail-on-audit]\n  SandSim.Runner bench <scenario.json> [--scene S] [--model NAME] [--runs N] [--warmup N] [--seed N] [--threads N|off] [--parallel N] [--battle N] [--out DIR]\n  SandSim.Runner list\n  SandSim.Runner views [--model NAME] [--scene S] [--steps N] [--dt S] [--out DIR]   PNGs of the material, pressure, Game and Phase views\n  SandSim.Runner smoke [--model NAME] [--steps N]\n  SandSim.Runner anim --model NAME (--scene S | --scenario FILE) [--spec anim.json] [--out DIR] [--name N] [--width W --height H --fps 30|60] [--target S] [--max-sim S] [--wall-cap S] [--fine S --fine-span S | --no-adaptive] [--budget N] [--mem-mb MB] [--after S] [--overlay K] [--gif] [--stills 0.2,0.5] [--preset auto|mover|constant] [--ref-speed M/S] [--still M/S] [--ramp VIDEO_S] [--mover-source auto|speed|bodies|displacement] [--mover-mapping log|inverse] [--interp blend|hold|nearest] [--ab mapping|interp] [--stills-sim S,S]\n  SandSim.Runner pack make --model NAME --scene S --launch spec.json [--scenario FILE] [--out file.sandpack] [--anim anim.json] [--attach video.mp4] [--max-sim S] [--wall-cap S] [--frame-step S] [--fine S --fine-span S] [--after S] [--budget N] [--mem-mb MB] [--note TEXT] [--png DIR] [--overlays K,K] [--scale N]\n  SandSim.Runner pack info <file.sandpack>\n  SandSim.Runner pack export <file.sandpack> [--out DIR] [--overlays material,temperature,damage,speed] [--frames all|harness|ends|0,5,-1|3..9] [--scale N]\n  SandSim.Runner pack diff <a.sandpack> <b.sandpack>\n  SandSim.Runner example projectile|laser|blast|scenario\n\n--harness is accepted as an alias of --model. Models: stub plus models/*/model.json.");
     return 0;
 }
 
@@ -202,6 +202,72 @@ switch (args[0])
         if (Opt("--ab") is string ab) o.Ab = ab;
         if (Opt("--stills-sim") is string ss) o.StillsSim = ss.Split(',').Select(D).ToArray();
         return AnimCommand.Run(catalog, neutral, o, Console.Out);
+    }
+
+    case "pack":
+    {
+        // Packages (.sandpack): make one headless, list one, or export its frames as PNGs.
+        double D(string s) => double.Parse(s, System.Globalization.CultureInfo.InvariantCulture);
+        string sub = args.Length > 1 ? args[1] : "";
+        OverlayKind[] Overlays(string? s) => s == null ? PackCommand.DefaultOverlays
+            : s.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(k => Enum.Parse<OverlayKind>(k, ignoreCase: true)).ToArray();
+        switch (sub)
+        {
+            case "make":
+            {
+                var o = new PackCommand.MakeOptions();
+                o.Model = Opt("--model", "--harness") ?? o.Model;
+                o.Scene = Opt("--scene");
+                o.Scenario = Opt("--scenario");
+                o.LaunchPath = Opt("--launch");
+                o.Out = Opt("--out") ?? o.Out;
+                o.AnimPath = Opt("--anim");
+                for (int i = 1; i < args.Length - 1; i++) if (args[i] == "--attach") o.Attach.Add(args[i + 1]);
+                if (Opt("--max-sim") is string ms) o.MaxSimS = D(ms);
+                if (Opt("--wall-cap") is string wc) o.WallCapS = D(wc);
+                if (Opt("--frame-step") is string fs) o.FrameStepS = D(fs);
+                if (Opt("--fine") is string fi) o.FineStepS = D(fi);
+                if (Opt("--fine-span") is string fsp) o.FineSpanS = D(fsp);
+                if (Opt("--after") is string af) o.AfterS = D(af);
+                if (Opt("--budget") is string bu) o.FrameBudget = int.Parse(bu);
+                if (Opt("--mem-mb") is string mm) o.MemoryMb = int.Parse(mm);
+                o.Note = Opt("--note");
+                o.PngDir = Opt("--png");
+                o.Overlays = Overlays(Opt("--overlays"));
+                if (Opt("--scale") is string sc) o.Scale = int.Parse(sc);
+                return PackCommand.Make(catalog, neutral, o, Console.Out);
+            }
+            case "info":
+                if (args.Length < 3) { Console.Error.WriteLine("pack info <file.sandpack>"); return 1; }
+                return PackCommand.Info(args[2], Console.Out);
+            case "export":
+            {
+                if (args.Length < 3) { Console.Error.WriteLine("pack export <file.sandpack> --out DIR [--overlays material,temperature,...] [--frames all|harness|ends|0,5,-1|3..9] [--scale N]"); return 1; }
+                var pkg = SandSim.Workbench.Packages.SimPackage.Load(args[2]);
+                string outDir = Opt("--out") ?? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(args[2]))!, Path.GetFileNameWithoutExtension(args[2]) + "-frames");
+                int scale = int.TryParse(Opt("--scale"), out int scv) ? scv : 2;
+                var which = PackCommand.ParseFrames(Opt("--frames"), pkg.Frames);
+                PackCommand.ExportFrames(pkg.Frames, pkg.Materials, outDir, Overlays(Opt("--overlays")), which, scale, Console.Out);
+                foreach (var name in pkg.Manifest.Attachments)
+                    if (SandSim.Workbench.Packages.SimPackage.ExtractAttachment(args[2], name, Path.Combine(outDir, Path.GetFileName(name))))
+                        Console.WriteLine($"extracted {name}");
+                if (pkg.Animation != null) File.WriteAllText(Path.Combine(outDir, "animation.json"), pkg.Animation.ToJson());
+                return 0;
+            }
+            case "diff":
+            {
+                if (args.Length < 4) { Console.Error.WriteLine("pack diff <a.sandpack> <b.sandpack>"); return 1; }
+                var a = SandSim.Workbench.Packages.SimPackage.Load(args[2]);
+                var b = SandSim.Workbench.Packages.SimPackage.Load(args[3]);
+                var d = SandSim.Workbench.Packages.SimPackage.Compare(a.Frames, b.Frames, 40);
+                Console.WriteLine(d.Count == 0 ? $"identical: {a.Frames.Count} frames, every overlay bit for bit" : $"{d.Count}{(d.Count == 40 ? "+" : "")} differences:");
+                foreach (var line in d) Console.WriteLine("  " + line);
+                return d.Count == 0 ? 0 : 5;
+            }
+            default:
+                Console.Error.WriteLine("pack make|info|export|diff (see --help)");
+                return 1;
+        }
     }
 
     case "bench":

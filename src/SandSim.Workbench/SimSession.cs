@@ -227,6 +227,7 @@ public sealed class SimSession : IDisposable
             }
             DoLoadScene(scenario.Scene, forScenario: true);
             _scenario = new ScenarioPlayer(RequireSim(), scenario, loadScene: false);
+            _scenarioJson = scenario.ToJson();
             if (scenario.StepDtS is > 0) StepDt = scenario.StepDtS.Value;
             _status = $"Scenario '{scenario.Name}' loaded: {scenario.Events.Count} events over {scenario.DurationS:G4} s.";
             return 0;
@@ -280,7 +281,11 @@ public sealed class SimSession : IDisposable
             }
             if (ok)
             {
-                lock (_launched) _launched.Add(id);
+                lock (_launched)
+                {
+                    _launched.Add(id);
+                    _launchLog.Add(new LaunchRecord(id, spec.AtTimeS, spec.Kind.ToString(), spec.Name, SpecJson.Serialize<EventSpec>(spec)));
+                }
                 _timeline.Recording = true;
                 _timeline.CaptureStep(sim);
                 _timeline.CaptureHarnessEnds(sim);
@@ -291,6 +296,18 @@ public sealed class SimSession : IDisposable
     }
 
     private readonly HashSet<int> _launched = new();
+    private readonly List<LaunchRecord> _launchLog = new();
+    private volatile SceneEntry? _sceneEntry;
+    private volatile string? _scenarioJson;
+
+    /// <summary>Launches through <see cref="Launch"/> since the scene was loaded, in order, with the spec as launched (JSON).</summary>
+    public LaunchRecord[] LaunchLog { get { lock (_launched) return _launchLog.ToArray(); } }
+
+    /// <summary>The scene entry last loaded (its authored JSON is in <see cref="SceneEntry.Official"/> / <see cref="SceneEntry.Neutral"/>).</summary>
+    public SceneEntry? CurrentScene => _sceneEntry;
+
+    /// <summary>The scenario loaded with the current scene, as JSON (its events are launched by the scenario, not by <see cref="Launch"/>). Null if none.</summary>
+    public string? ScenarioJson => _scenarioJson;
 
     /// <summary>
     /// Ids of events launched through <see cref="Launch"/> since the scene was loaded (as opposed to events the sim
@@ -637,7 +654,7 @@ public sealed class SimSession : IDisposable
         {
             bool alreadyLoaded = target.Neutral == null && target.Official == null && sim.CurrentSceneId == target.Id;
             if (!alreadyLoaded) DoLoadScene(target.Key);
-            else { _sceneKey = target.Key; AfterLoad(null); }
+            else { _sceneKey = target.Key; _sceneEntry = target; AfterLoad(null); }
         }
         else AfterLoad(null);
         string commit = entry.SourceLabel != null ? $" [{entry.SourceLabel}]" : "";
@@ -652,6 +669,7 @@ public sealed class SimSession : IDisposable
         _busyLabel = $"Loading scene {entry.Id}";
         var report = SceneCatalog.Load(sim, _model!.Entry, entry);
         _sceneKey = entry.Key;
+        _sceneEntry = entry;
         AfterLoad(report);
     }
 
@@ -665,7 +683,8 @@ public sealed class SimSession : IDisposable
         lock (_auditLock) _auditLog.Clear();
         _timeline.Clear();
         lock (_tracks) _tracks.Clear();
-        lock (_launched) _launched.Clear();
+        lock (_launched) { _launched.Clear(); _launchLog.Clear(); }
+        _scenarioJson = null;
         _eventSteps.Clear(); // event ids start again in a fresh scene
         _recordTailUntil = double.NegativeInfinity;
         RecordAudit();

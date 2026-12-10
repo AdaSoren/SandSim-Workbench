@@ -80,10 +80,19 @@ public sealed partial class SimWindow
         if (!_animDirty && ReferenceEquals(frames, _animClipFrames) && _animClip != null) return;
         _anim.Normalise();
         if (_animOverlayFromView) _anim.Render.Overlay = viewOverlay;
-        _anim.Model = _sim.Model?.DisplayName;
-        _anim.Scene = _sim.CurrentSceneId;
-        var tracks = _session.Tracks;
-        var launched = _session.LaunchedEventIds;
+        if (_pkg != null)
+        {
+            var pm = _pkg.Manifest;
+            _anim.Model = (pm.ModelDisplayName ?? pm.Model) + (pm.ModelCommit is { Length: >= 7 } mc ? $" [{pm.ModelSource} @ {mc[..7]}]" : "");
+            _anim.Scene = pm.SceneId ?? pm.SceneKey;
+        }
+        else
+        {
+            _anim.Model = _sim.Model?.DisplayName;
+            _anim.Scene = _sim.CurrentSceneId;
+        }
+        var tracks = ViewTracks;
+        var launched = ViewLaunchedEventIds;
         // Until someone picks a preset (combo, key edit, spec load), start with the default for this recording:
         // fastest mover when it has speed data, else auto.
         if (!_animPresetChosen && frames.Length > 0) _anim.Preset = AnimationPresets.DefaultFor(frames);
@@ -125,7 +134,7 @@ public sealed partial class SimWindow
         _animClip = new AnimationClip(_anim, frames, tracks, launched);
         _animLaunched = launched;
         _animClipFrames = frames;
-        _animRenderer = new AnimationRenderer(_animClip, _sim.Materials, Phases);
+        _animRenderer = new AnimationRenderer(_animClip, ViewMaterials, ViewPhases);
         _animDirty = false;
         _animRenderedT = double.NaN;
         _animVideoT = Math.Clamp(_animVideoT, 0, _animClip.Curve.DurationS);
@@ -786,7 +795,7 @@ public sealed partial class SimWindow
         string folder = spec.ResolveOutputFolder(DateTime.Now);
         _animCancel = new CancellationTokenSource();
         _animMessage = $"Exporting to {folder} ...";
-        _animExport = AnimationExporter.RunAsync(exportClip, _sim.Materials, Phases, folder, _animProgress, _animCancel.Token);
+        _animExport = AnimationExporter.RunAsync(exportClip, ViewMaterials, ViewPhases, folder, _animProgress, _animCancel.Token);
     }
 
     private void PollExport()
@@ -794,6 +803,8 @@ public sealed partial class SimWindow
         if (_animExport is not { IsCompleted: true } t) return;
         _animExport = null;
         _animMessage = t.IsCompletedSuccessfully ? t.Result.ToString() : "Export failed: " + t.Exception?.GetBaseException().Message;
+        // Remembered for Save package (videos of the live recording only; a package's own export isn't re-packed).
+        if (t.IsCompletedSuccessfully && _pkg == null) _animLastExport = t.Result;
     }
 
     // ----------------------------------------------------------- spec file
@@ -825,5 +836,19 @@ public sealed partial class SimWindow
             catch (Exception e) { _animMessage = "Load failed: " + e.Message; }
         }
         ImGui.TextDisabled("The spec (events, range, keys, look, output) is plain JSON. Exports also write animation.json and timing.csv next to the video.");
+        ImGui.Separator();
+        if (ViewingPackage)
+            ImGui.TextColored(new Vector4(1f, 0.47f, 0.86f, 1f), $"Animating package {Path.GetFileName(_pkgFile)} (read-only). Close it in the Event timeline window to return to the live recording.");
+        else
+        {
+            ImGui.BeginDisabled(PackageBusy);
+            if (ImGui.Button("Save package...")) StartSavePackage();
+            ImGui.EndDisabled();
+            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                ImGui.SetTooltip($"Save the recording, its setup, this spec and the last export's video as one package:\n{_pkgPath}\n(the path is set in the Event timeline window).");
+            ImGui.SameLine();
+            ImGui.TextDisabled(Path.GetFileName(_pkgPath));
+        }
+        if (_pkgMessage.Length > 0) ImGui.TextWrapped(_pkgMessage);
     }
 }

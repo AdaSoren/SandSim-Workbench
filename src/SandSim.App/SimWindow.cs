@@ -132,6 +132,7 @@ public sealed partial class SimWindow : SDL3Window
         _session.Overlay = _overlay == OverlayKind.ChunkDebug ? OverlayKind.ChunkDebug : _overlay;
         _session.ViewFrame = _viewEventId > 0 ? (_viewEventId, _viewWhich) : null;
         if (!_viewingTimeline && _session.SelectedCell != _selectedCell) _session.SelectedCell = _selectedCell;
+        PollPackageTasks();
         AdvanceTimelinePlayback();
         ShotScript();
     }
@@ -211,9 +212,13 @@ public sealed partial class SimWindow : SDL3Window
     private void AfterSceneLoaded()
     {
         var g = _sim.Grid;
-        if (g.Width > 0 && g.Height > 0 && (_framebuffer.Width != g.Width || _framebuffer.Height != g.Height))
-            _framebuffer = new SimFramebuffer(g.Width, g.Height);
-        _field = new float[Math.Max(1, g.CellCount)];
+        // While a package is open the viewport shows its grid; the live scene's grid is picked up on Close package.
+        if (_pkg == null)
+        {
+            if (g.Width > 0 && g.Height > 0 && (_framebuffer.Width != g.Width || _framebuffer.Height != g.Height))
+                _framebuffer = new SimFramebuffer(g.Width, g.Height);
+            _field = new float[Math.Max(1, g.CellCount)];
+        }
         _stepDt = _sim.SuggestedDt > 0 ? _sim.SuggestedDt : 0.01;
         _audit.Reset();
         _auditCursor = 0;
@@ -223,24 +228,24 @@ public sealed partial class SimWindow : SDL3Window
         _wallAtLoad = _wall.Elapsed.TotalSeconds;
         if (!IsOverlayAvailable(_overlay))
             _overlay = OverlayKind.Material;
-        ResetView();
+        if (_pkg == null) ResetView();
         ResetLauncherForScene();
         GoLive();
     }
 
     private void GoLive()
     {
-        _viewingTimeline = false;
+        _viewingTimeline = _pkg != null; // a loaded package is always viewed as a recording
         _timelinePlaying = false;
     }
 
-    private TimelineFrame[] TimelineFrames => _session.Timeline.Published;
+    private TimelineFrame[] TimelineFrames => _pkgFrames ?? _session.Timeline.Published;
 
     private TimelineFrame? ViewedTimelineFrame
     {
         get
         {
-            if (!_viewingTimeline) return null;
+            if (!_viewingTimeline && _pkg == null) return null;
             var frames = TimelineFrames;
             if (frames.Length == 0) return null;
             int i = Math.Clamp(_timelineIndex, 0, frames.Length - 1);
@@ -250,7 +255,7 @@ public sealed partial class SimWindow : SDL3Window
 
     private void AdvanceTimelinePlayback()
     {
-        if (!_timelinePlaying || !_viewingTimeline) return;
+        if (!_timelinePlaying || !(_viewingTimeline || _pkg != null)) return;
         var frames = TimelineFrames;
         if (frames.Length < 2) { _timelinePlaying = false; return; }
         _timelinePlayAcc += Math.Clamp(ImGui.GetIO().DeltaTime, 0, 0.1f) * Math.Max(0.1f, _timelineFps);
@@ -278,6 +283,7 @@ public sealed partial class SimWindow : SDL3Window
     {
         // Workbench-only views: built from Material (+ Pressure / Density and Temperature when present).
         if (CompositeViews.IsComposite(k)) k = OverlayKind.Material;
+        if (_pkg != null) return _pkg.Manifest.Overlays.Contains(k);
         foreach (var o in _sim.SupportedOverlays)
             if (o == k) return true;
         return false;
@@ -290,11 +296,11 @@ public sealed partial class SimWindow : SDL3Window
 
     private void RenderFramebuffer()
     {
-        var g = _sim.Grid;
+        var g = ViewGrid;
         if (g.CellCount <= 0)
             return;
         if (_field.Length != g.CellCount || _framebuffer.Width != g.Width || _framebuffer.Height != g.Height)
-            return; // a new grid arrived this frame; AfterSceneLoaded resizes on the next Update
+            return; // a new grid arrived this frame; AfterSceneLoaded / OpenPackage / ClosePackage resize
         bool ok;
         var hist = ViewedTimelineFrame;
         var frame = hist?.Snapshot ?? ViewedFrame;
@@ -326,7 +332,7 @@ public sealed partial class SimWindow : SDL3Window
         if (CompositeViews.IsComposite(_overlay))
             RenderComposite(_overlay, g, hist, frame);
         else
-            OverlayColorizer.Render(_overlay, _field.AsSpan(0, g.CellCount), _sim.Materials, _rangeMin, _rangeMax, _useLog, _framebuffer.Pixels);
+            OverlayColorizer.Render(_overlay, _field.AsSpan(0, g.CellCount), ViewMaterials, _rangeMin, _rangeMax, _useLog, _framebuffer.Pixels);
         _viewport.Upload(_framebuffer);
     }
 
@@ -364,7 +370,7 @@ public sealed partial class SimWindow : SDL3Window
         f.Overlays.TryGetValue(OverlayKind.Pressure, out var p);
         f.Overlays.TryGetValue(OverlayKind.Density, out var d);
         f.Overlays.TryGetValue(OverlayKind.Temperature, out var tf);
-        CompositeViews.ComputePhases(Phases, mat, p ?? ReadOnlySpan<float>.Empty, p == null ? d ?? ReadOnlySpan<float>.Empty : ReadOnlySpan<float>.Empty,
+        CompositeViews.ComputePhases(ViewPhases, mat, p ?? ReadOnlySpan<float>.Empty, p == null ? d ?? ReadOnlySpan<float>.Empty : ReadOnlySpan<float>.Empty,
             dest.AsSpan(0, n), tf ?? ReadOnlySpan<float>.Empty);
         return true;
     }
@@ -392,7 +398,7 @@ public sealed partial class SimWindow : SDL3Window
         }
         if (_phaseBuf.Length < n) { _phaseBuf = new CellPhase[n]; _prevPhaseBuf = new CellPhase[n]; }
         var cur = _phaseBuf.AsSpan(0, n);
-        CompositeViews.ComputePhases(Phases, mat, p, d, cur, tmp);
+        CompositeViews.ComputePhases(ViewPhases, mat, p, d, cur, tmp);
 
         ReadOnlySpan<CellPhase> prev = ReadOnlySpan<CellPhase>.Empty;
         if (kind == OverlayKind.Phase)
@@ -410,7 +416,7 @@ public sealed partial class SimWindow : SDL3Window
                 prev = _phaseTracker.Previous;
             }
         }
-        CompositeViews.Render(kind, g.Width, g.Height, mat, p, d, cur, prev, _sim.Materials, _framebuffer.Pixels);
+        CompositeViews.Render(kind, g.Width, g.Height, mat, p, d, cur, prev, ViewMaterials, _framebuffer.Pixels);
     }
 
     private Vector4 Dest => _viewport.LastDestRect;
@@ -418,20 +424,20 @@ public sealed partial class SimWindow : SDL3Window
     private Vector2 CellToScreen(double cx, double cy)
     {
         var d = Dest;
-        var g = _sim.Grid;
+        var g = ViewGrid;
         return new Vector2(d.X + (float)(cx / g.Width) * d.Z, d.Y + (float)(cy / g.Height) * d.W);
     }
 
     private Vector2 WorldToScreen(double wx, double wy)
     {
-        var (cx, cy) = _sim.Grid.WorldToCell(wx, wy);
+        var (cx, cy) = ViewGrid.WorldToCell(wx, wy);
         return CellToScreen(cx, cy);
     }
 
     private (double X, double Y) ScreenToWorld(Vector2 p)
     {
         var d = Dest;
-        var g = _sim.Grid;
+        var g = ViewGrid;
         double cx = (p.X - d.X) / d.Z * g.Width, cy = (p.Y - d.Y) / d.W * g.Height;
         return (g.OriginXM + cx * g.CellSizeM, g.OriginYM + (g.Height - cy) * g.CellSizeM);
     }
@@ -440,7 +446,7 @@ public sealed partial class SimWindow : SDL3Window
     {
         var d = Dest;
         if (d.Z <= 0 || d.W <= 0) return null;
-        var g = _sim.Grid;
+        var g = ViewGrid;
         int cx = (int)Math.Floor((p.X - d.X) / d.Z * g.Width), cy = (int)Math.Floor((p.Y - d.Y) / d.W * g.Height);
         return cx >= 0 && cy >= 0 && cx < g.Width && cy < g.Height ? (cx, cy) : null;
     }
@@ -519,7 +525,7 @@ public sealed partial class SimWindow : SDL3Window
     private string FormatOverlayValue(int x, int y)
     {
         var hist = ViewedTimelineFrame;
-        var g = hist?.Grid ?? _sim.Grid;
+        var g = hist?.Grid ?? ViewGrid;
         int i = y * g.Width + x;
         if (hist != null)
         {
@@ -560,7 +566,7 @@ public sealed partial class SimWindow : SDL3Window
             mat = _sim.MaterialField; p = _sim.GasPressureField; tmp = _sim.TemperatureField;
         }
         float m = At(mat, i);
-        var ph = Phases.PhaseOf(m, At(p, i), float.NaN, At(tmp, i));
+        var ph = ViewPhases.PhaseOf(m, At(p, i), float.NaN, At(tmp, i));
         string s = $"material {MaterialName(float.IsNaN(m) ? 0 : (int)m)}  phase {ph.ToString().ToLowerInvariant()}";
         if (ph == CellPhase.Gas && float.IsFinite(At(p, i))) s += $"  {At(p, i):G4} Pa";
         if (_overlay == OverlayKind.Phase && (uint)i < (uint)_phaseBuf.Length && PreviousPhase(i) is { } pp && pp != _phaseBuf[i])
@@ -584,7 +590,7 @@ public sealed partial class SimWindow : SDL3Window
 
     private string MaterialName(int id)
     {
-        foreach (var m in _sim.Materials)
+        foreach (var m in ViewMaterials)
             if (m.Id == id) return $"{m.Name} ({id})";
         return id.ToString();
     }
@@ -626,7 +632,7 @@ public sealed partial class SimWindow : SDL3Window
         if (_tool == Tool.Brush && _hoverCell is { } h)
         {
             var c = CellToScreen(h.X + 0.5, h.Y + 0.5);
-            float rad = (_brushRadius + 0.5f) * d.Z / _sim.Grid.Width;
+            float rad = (_brushRadius + 0.5f) * d.Z / ViewGrid.Width;
             dl.AddCircle(c, Math.Max(rad, 2f), Col(255, 255, 255, 180), 32, 1.5f);
         }
 
@@ -638,7 +644,7 @@ public sealed partial class SimWindow : SDL3Window
             DrawProjectileTracks(dl, histOverlay?.SimTime ?? frame?.SimTime ?? _sim.SimTime);
 
         string label = histOverlay != null
-            ? $"TIMELINE  {histOverlay.KindLabel}  t = {histOverlay.SimTime:G6} s  ({Math.Clamp(_timelineIndex, 0, Math.Max(0, TimelineFrames.Length - 1)) + 1}/{TimelineFrames.Length})"
+            ? $"{(_pkg != null ? $"PACKAGE {System.IO.Path.GetFileName(_pkgFile)} (read-only)" : "TIMELINE")}  {histOverlay.KindLabel}  t = {histOverlay.SimTime:G6} s  ({Math.Clamp(_timelineIndex, 0, Math.Max(0, TimelineFrames.Length - 1)) + 1}/{TimelineFrames.Length})"
             : frame != null
             ? $"VIEWING event {_viewEventId} {_viewWhich.ToString().ToUpperInvariant()} frame at t = {frame.SimTime:G6} s"
             : $"LIVE  t = {_sim.SimTime:G6} s";

@@ -239,7 +239,7 @@ public static class AnimCommand
         return (clip, result);
     }
 
-    private static SimSnapshot Fresh(SimSession s)
+    internal static SimSnapshot Fresh(SimSession s)
     {
         long v = s.Snapshot.Version;
         s.RequestPublish();
