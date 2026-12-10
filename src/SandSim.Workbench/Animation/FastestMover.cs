@@ -18,9 +18,29 @@ public enum MoverSource
     Displacement = 3,
 }
 
+/// <summary>How the fastest-mover speed becomes a rate.</summary>
+public enum MoverMapping
+{
+    /// <summary>Linear in log(speed) → log(rate) between the still speed (fastest rate) and the reference speed (slowest rate). Default.</summary>
+    Log = 0,
+    /// <summary>
+    /// rate = screen speed / speed, clamped to [slowest, fastest]: the fastest mover always covers the same sim distance
+    /// per video second, so it crosses the picture at a constant on-screen speed.
+    /// </summary>
+    ConstantScreenSpeed = 1,
+}
+
 /// <summary>Settings for the "mover" preset (see <see cref="FastestMover"/>). Stored in the spec so it can be re-applied.</summary>
 public sealed class MoverPresetOptions
 {
+    /// <summary>Speed → rate mapping (A/B test requested by Jon, 10 Dec).</summary>
+    public MoverMapping Mapping { get; set; } = MoverMapping.Log;
+    /// <summary>
+    /// <see cref="MoverMapping.ConstantScreenSpeed"/> only: sim metres the fastest mover covers per video second.
+    /// 0 = slowest rate × reference speed (so the reference speed plays at the slowest rate). With
+    /// <see cref="TargetDurationS"/> &gt; 0 it is solved to hit the target instead.
+    /// </summary>
+    public double ScreenSpeedMs { get; set; }
     /// <summary>Rate when the fastest mover is at or above <see cref="ReferenceSpeedMs"/>.</summary>
     public double SlowRate { get; set; } = 0.001;
     /// <summary>Rate when everything is at or below <see cref="StillSpeedMs"/> (unless <see cref="TargetDurationS"/> picks it).</summary>
@@ -47,7 +67,10 @@ public sealed class MoverPresetOptions
     public string Source { get; set; } = "auto";
     /// <summary>Only count movers inside the framed region (the crop). Off = the whole grid.</summary>
     public bool CropOnly { get; set; } = true;
-    /// <summary>If &gt; 0, the fast rate is solved so the clip lasts this long (video seconds). 0 = use <see cref="FastRate"/>.</summary>
+    /// <summary>
+    /// If &gt; 0, the clip is made to last this long (video seconds): log mapping solves the fastest rate; constant
+    /// screen speed solves the screen speed. 0 = use <see cref="FastRate"/> / <see cref="ScreenSpeedMs"/> as set.
+    /// </summary>
     public double TargetDurationS { get; set; } = 10;
 }
 
@@ -80,6 +103,14 @@ public static class FastestMover
     public const double MovingSpeedMs = 1;
     /// <summary>Automatic still speed = reference speed / this.</summary>
     public const double AutoStillRatio = 20;
+
+    /// <summary>"log" → Log; "inverse", "constant-screen-speed", "constantScreenSpeed", "screen" → ConstantScreenSpeed. Null if unknown.</summary>
+    public static MoverMapping? ParseMapping(string? s) => (s ?? "").Trim().ToLowerInvariant().Replace("-", "").Replace("_", "") switch
+    {
+        "log" or "loglog" => MoverMapping.Log,
+        "inverse" or "constantscreenspeed" or "screen" or "screenspeed" => MoverMapping.ConstantScreenSpeed,
+        _ => null,
+    };
 
     /// <summary>The still speed: the option if set, else reference / <see cref="AutoStillRatio"/>.</summary>
     public static double ResolveStillSpeed(MoverPresetOptions o, double refSpeed) =>
@@ -300,6 +331,23 @@ public static class FastestMover
     }
 
     /// <summary>
+    /// Constant screen speed: rate = <paramref name="screenSpeed"/> / speed (sim metres per video second divided by
+    /// m/s), clamped to [slow, fast]. Within the clamp, rate × speed is the same for every speed, so the fastest mover
+    /// crosses the picture at the same pace. Never increases with speed. Still (0 or NaN) → fast.
+    /// </summary>
+    public static double RateForSpeedInverse(double speed, double slow, double fast, double screenSpeed)
+    {
+        slow = Math.Clamp(slow, TimeCurve.MinRate, TimeCurve.MaxRate);
+        fast = Math.Clamp(Math.Max(fast, slow), TimeCurve.MinRate, TimeCurve.MaxRate);
+        if (!(speed > 0) || !(screenSpeed > 0)) return !(screenSpeed > 0) ? slow : fast;
+        return Math.Clamp(screenSpeed / speed, slow, fast);
+    }
+
+    /// <summary>The screen speed for the inverse mapping when not solved: the option if set, else slow × reference.</summary>
+    public static double ResolveScreenSpeed(MoverPresetOptions o, double refSpeed) =>
+        o.ScreenSpeedMs > 0 && double.IsFinite(o.ScreenSpeedMs) ? o.ScreenSpeedMs : Math.Clamp(o.SlowRate, TimeCurve.MinRate, TimeCurve.MaxRate) * refSpeed;
+
+    /// <summary>
     /// Ease per-frame rates so log(rate) changes by at most one decade per <paramref name="videoSPerDecade"/> seconds of
     /// the resulting video. Only ever lowers rates: a backward pass starts slow motion early enough to reach the slow
     /// rate by the time the fast thing appears, a forward pass lets the rate climb back gradually. So slow motion is
@@ -346,7 +394,8 @@ public static class FastestMover
     // ------------------------------------------------------------------ keys
 
     /// <summary>What the preset produced for a clip (the UI shows the source, the solved fast rate and the speed line).</summary>
-    public sealed record Result(List<RateKey> Keys, double FastRate, double ReferenceSpeedMs, double StillSpeedMs, MoverTrack Track);
+    /// <remarks><see cref="ScreenSpeedMs"/> is the constant-screen-speed mapping's sim m per video s (NaN for the log mapping).</remarks>
+    public sealed record Result(List<RateKey> Keys, double FastRate, double ReferenceSpeedMs, double StillSpeedMs, MoverTrack Track, double ScreenSpeedMs = double.NaN);
 
     /// <summary>
     /// Run the preset against a clip built from the spec (its range, crop and projectile tracks are used; its keys are
@@ -360,6 +409,11 @@ public static class FastestMover
         var o = probe.Spec.Mover;
         var ids = new HashSet<int>(probe.Moments.Select(m => m.EventId));
         double refSpeed = ResolveReferenceSpeed(o, probe.Tracks.Where(t => ids.Count == 0 || ids.Contains(t.EventId)));
+        if (o.Mapping == MoverMapping.ConstantScreenSpeed)
+        {
+            var (ik, ifast, screen) = BuildInverse(track, probe.StartSimS, probe.EndSimS, o, refSpeed, probe.Spec.Easing);
+            return new Result(ik, ifast, refSpeed, ResolveStillSpeed(o, refSpeed), track, screen);
+        }
         var (keys, fast) = Build(track, probe.StartSimS, probe.EndSimS, o, refSpeed, probe.Spec.Easing);
         return new Result(keys, fast, refSpeed, ResolveStillSpeed(o, refSpeed), track);
     }
@@ -380,8 +434,12 @@ public static class FastestMover
         return FormattableString.Invariant($"{probe.Frames.Count}|{probe.StartSimS:R}|{probe.EndSimS:R}|{r}|{o.Source}|{o.MinCells}|{o.TopFraction:R}|{o.CropOnly}");
     }
 
-    /// <summary>Keys for a given fast rate: one per sample (rates smoothed), flat runs thinned, plus keys at the range ends.</summary>
-    public static List<RateKey> BuildKeys(MoverTrack track, double startSimS, double endSimS, MoverPresetOptions o, double refSpeed, double fast)
+    /// <summary>
+    /// Keys for a given fast rate: one per sample (rates smoothed), flat runs thinned, plus keys at the range ends.
+    /// <paramref name="screenSpeed"/> &gt; 0 selects the constant-screen-speed mapping with that screen speed; otherwise
+    /// the log mapping.
+    /// </summary>
+    public static List<RateKey> BuildKeys(MoverTrack track, double startSimS, double endSimS, MoverPresetOptions o, double refSpeed, double fast, double screenSpeed = 0)
     {
         double slow = Math.Clamp(o.SlowRate, TimeCurve.MinRate, TimeCurve.MaxRate);
         fast = Math.Clamp(Math.Max(fast, slow), TimeCurve.MinRate, TimeCurve.MaxRate);
@@ -389,7 +447,9 @@ public static class FastestMover
         if (s.Count == 0) return new List<RateKey> { new(startSimS, fast) };
         var times = s.Select(x => x.SimTimeS).ToArray();
         double still = ResolveStillSpeed(o, refSpeed);
-        var raw = s.Select(x => RateForSpeed(x.SpeedMs, slow, fast, still, refSpeed)).ToArray();
+        var raw = screenSpeed > 0
+            ? s.Select(x => RateForSpeedInverse(x.SpeedMs, slow, fast, screenSpeed)).ToArray()
+            : s.Select(x => RateForSpeed(x.SpeedMs, slow, fast, still, refSpeed)).ToArray();
         var rates = SmoothRates(times, raw, o.RampVideoS);
 
         var keys = new List<RateKey>();
@@ -429,5 +489,41 @@ public static class FastestMover
         }
         double fastRate = Math.Sqrt(lo * hi);
         return (BuildKeys(track, startSimS, endSimS, o, refSpeed, fastRate), fastRate);
+    }
+
+    /// <summary>
+    /// Keys for the constant-screen-speed mapping, clamped to [slowest, fastest] as set. Without a target the screen
+    /// speed comes from <see cref="ResolveScreenSpeed"/>. With <see cref="MoverPresetOptions.TargetDurationS"/> &gt; 0
+    /// the screen speed is solved (bisection in log space) so the clip lasts that long; the clamp stays as set (a still
+    /// moment would otherwise map to the ceiling and flash by). So, unlike the log mapping, a short target can make the
+    /// impact itself play faster than the slowest rate. If even all-slow or all-fast cannot reach the target, the
+    /// nearest end is used.
+    /// </summary>
+    public static (List<RateKey> Keys, double FastRate, double ScreenSpeedMs) BuildInverse(MoverTrack track, double startSimS, double endSimS, MoverPresetOptions o, double refSpeed, RateEasing easing = RateEasing.Smooth)
+    {
+        double slow = Math.Clamp(o.SlowRate, TimeCurve.MinRate, TimeCurve.MaxRate);
+        double fast = Math.Max(slow, o.FastRate);
+        if (!(o.TargetDurationS > 0))
+        {
+            double d0 = ResolveScreenSpeed(o, refSpeed);
+            return (BuildKeys(track, startSimS, endSimS, o, refSpeed, fast, d0), fast, d0);
+        }
+        double Duration(double d) => new TimeCurve(startSimS, endSimS, BuildKeys(track, startSimS, endSimS, o, refSpeed, fast, d), easing).DurationS;
+        // Below slow × slowest moving speed everything moving is at the slowest rate; above fast × fastest speed
+        // everything is at the fastest rate: nothing changes outside that range.
+        var moving = track.Samples.Where(x => x.SimTimeS >= startSimS - 1e-12 && x.SimTimeS <= endSimS + 1e-12 && x.SpeedMs > 0).Select(x => x.SpeedMs).ToList();
+        double lo = moving.Count > 0 ? slow * moving.Min() : 1e-9, hi = moving.Count > 0 ? fast * moving.Max() : 1e9, target = o.TargetDurationS;
+        if (!(hi > lo)) hi = lo * 2;
+        // Duration falls as the screen speed rises. At the ends the clamp takes over (all slow / all fast).
+        if (Duration(lo) <= target) return (BuildKeys(track, startSimS, endSimS, o, refSpeed, fast, lo), fast, lo);
+        if (Duration(hi) >= target) return (BuildKeys(track, startSimS, endSimS, o, refSpeed, fast, hi), fast, hi);
+        for (int i = 0; i < 80; i++)
+        {
+            double mid = Math.Sqrt(lo * hi);
+            if (Duration(mid) > target) lo = mid; else hi = mid;
+            if (hi / lo < 1 + 1e-4) break;
+        }
+        double d = Math.Sqrt(lo * hi);
+        return (BuildKeys(track, startSimS, endSimS, o, refSpeed, fast, d), fast, d);
     }
 }

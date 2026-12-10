@@ -49,6 +49,7 @@ public sealed partial class SimWindow
     private string? _animMoverKey;
     private object? _animMoverFrames;
     private bool _animShowSpeed = true;
+    private bool _animPresetChosen;
 
     // Recording density (Event timeline panel).
     private bool _adaptiveOn;
@@ -83,6 +84,9 @@ public sealed partial class SimWindow
         _anim.Scene = _sim.CurrentSceneId;
         var tracks = _session.Tracks;
         var launched = _session.LaunchedEventIds;
+        // Until someone picks a preset (combo, key edit, spec load), start with the default for this recording:
+        // fastest mover when it has speed data, else auto.
+        if (!_animPresetChosen && frames.Length > 0) _anim.Preset = AnimationPresets.DefaultFor(frames);
         if (_anim.Preset == "auto")
         {
             var probe = new AnimationClip(_anim, frames, tracks, launched);
@@ -314,6 +318,7 @@ public sealed partial class SimWindow
         if (ImGui.Combo("Preset", ref preset, PresetLabels, PresetLabels.Length))
         {
             _anim.Preset = PresetNames[preset];
+            _animPresetChosen = true;
             MarkAnim();
         }
         ImGui.SameLine();
@@ -368,6 +373,7 @@ public sealed partial class SimWindow
         {
             _anim.Keys = TimeCurve.ScaleToDuration(clip.StartSimS, clip.EndSimS, _anim.Keys, _animFitS, _anim.Easing);
             _anim.Preset = "manual";
+            _animPresetChosen = true;
             MarkAnim();
         }
         if (ImGui.IsItemHovered()) ImGui.SetTooltip("Multiply every key's rate by one factor so the clip lasts this long (holds keep their length). Switches to manual keys.");
@@ -377,27 +383,55 @@ public sealed partial class SimWindow
     {
         var o = _anim.Mover;
         var m = _animMover;
+        int mapping = (int)o.Mapping;
+        ImGui.SetNextItemWidth(220);
+        if (ImGui.Combo("Mapping##mv", ref mapping, new[] { "log: still..reference speed", "constant screen speed (1/speed)" }, 2)) { o.Mapping = (MoverMapping)mapping; MarkAnim(); }
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("log: rate falls linearly in log-log from the fastest rate (still) to the slowest rate (reference speed). Target length solves the fastest rate.\n" +
+                             "constant screen speed: rate = screen speed / fastest speed, clamped to [slowest, fastest], so the fastest thing always crosses the picture at the same pace. Target length solves the screen speed.\n" +
+                             "A/B test requested by Jon, 10 Dec.");
+        bool inverse = o.Mapping == MoverMapping.ConstantScreenSpeed;
+        if (inverse)
+        {
+            ImGui.SameLine();
+            if (o.TargetDurationS > 0)
+                ImGui.TextDisabled(m != null && double.IsFinite(m.ScreenSpeedMs) ? $"screen speed solved: {m.ScreenSpeedMs:G3} m of sim per video s" : "");
+            else
+            {
+                double scr = o.ScreenSpeedMs;
+                ImGui.SetNextItemWidth(80);
+                if (ImGui.InputDouble("Screen speed (m per video s)##mv", ref scr, 0, 0, "%.3g")) { o.ScreenSpeedMs = Math.Max(0, scr); MarkAnim(); }
+                if (ImGui.IsItemHovered()) ImGui.SetTooltip("Sim metres the fastest mover covers per second of video. 0 = slowest rate x reference speed (the reference speed plays at the slowest rate).");
+                if (o.ScreenSpeedMs <= 0 && m != null && double.IsFinite(m.ScreenSpeedMs)) { ImGui.SameLine(); ImGui.TextDisabled($"using {m.ScreenSpeedMs:G3}"); }
+            }
+        }
         RateSlider("Slowest rate##mv", () => o.SlowRate, v => o.SlowRate = v);
         if (ImGui.IsItemHovered()) ImGui.SetTooltip("Rate while the fastest mover is at or above the reference speed.");
         ImGui.SameLine();
         double tgt = o.TargetDurationS;
         ImGui.SetNextItemWidth(90);
         if (ImGui.InputDouble("Target length (s)##mv", ref tgt, 0, 0, "%.3g")) { o.TargetDurationS = Math.Max(0, tgt); MarkAnim(); }
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("The fastest rate (when still) is solved so the clip lasts this long. 0 = use the fastest rate as set. The slowest rate is never changed to fit.");
-        if (o.TargetDurationS <= 0) RateSlider("Fastest rate##mv", () => o.FastRate, v => o.FastRate = v);
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip(inverse
+                ? "The screen speed is solved so the clip lasts this long; the slowest and fastest rates stay as set (so the impact can play faster than the slowest rate). 0 = use the screen speed as set."
+                : "The fastest rate (when still) is solved so the clip lasts this long. 0 = use the fastest rate as set. The slowest rate is never changed to fit.");
+        if (o.TargetDurationS <= 0 || inverse) RateSlider("Fastest rate##mv", () => o.FastRate, v => o.FastRate = v);
         else ImGui.TextDisabled($"Fastest rate (when still) solved: {TimeCurve.FormatRate(_animSolvedFast)}");
 
         double refS = o.ReferenceSpeedMs;
         ImGui.SetNextItemWidth(90);
         if (ImGui.InputDouble("Reference speed (m/s)##mv", ref refS, 0, 0, "%.4g")) { o.ReferenceSpeedMs = Math.Max(0, refS); MarkAnim(); }
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip($"At or above this speed: the slowest rate. 0 = the launched projectile's speed, else {FastestMover.DefaultReferenceSpeedMs:0} m/s.");
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip($"At or above this speed: the slowest rate (log mapping; for constant screen speed it sets the default screen speed). 0 = the launched projectile's speed, else {FastestMover.DefaultReferenceSpeedMs:0} m/s.");
         if (o.ReferenceSpeedMs <= 0 && m != null) { ImGui.SameLine(); ImGui.TextDisabled($"using {m.ReferenceSpeedMs:0.#} m/s"); }
-        ImGui.SameLine();
-        double still = o.StillSpeedMs;
-        ImGui.SetNextItemWidth(70);
-        if (ImGui.InputDouble("Still below (m/s)##mv", ref still, 0, 0, "%.3g")) { o.StillSpeedMs = Math.Max(0, still); MarkAnim(); }
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip($"At or below this speed things count as still: the fastest rate. Between still and reference the rate falls linearly in log-log. 0 = reference / {FastestMover.AutoStillRatio:0}.");
-        if (o.StillSpeedMs <= 0 && m != null) { ImGui.SameLine(); ImGui.TextDisabled($"using {m.StillSpeedMs:0.#} m/s"); }
+        if (!inverse)
+        {
+            ImGui.SameLine();
+            double still = o.StillSpeedMs;
+            ImGui.SetNextItemWidth(70);
+            if (ImGui.InputDouble("Still below (m/s)##mv", ref still, 0, 0, "%.3g")) { o.StillSpeedMs = Math.Max(0, still); MarkAnim(); }
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip($"At or below this speed things count as still: the fastest rate. Between still and reference the rate falls linearly in log-log. 0 = reference / {FastestMover.AutoStillRatio:0}.");
+            if (o.StillSpeedMs <= 0 && m != null) { ImGui.SameLine(); ImGui.TextDisabled($"using {m.StillSpeedMs:0.#} m/s"); }
+        }
 
         double ramp = o.RampVideoS;
         ImGui.SetNextItemWidth(70);
@@ -537,7 +571,10 @@ public sealed partial class SimWindow
         }
         // Reference and still speeds as dotted guides, labelled on the right.
         uint guide = Col(120, 200, 255, 60);
-        foreach (var (speed, label) in new[] { (mv.ReferenceSpeedMs, $"{mv.ReferenceSpeedMs:0.#} m/s ref"), (still, $"{still:0.###} m/s still") })
+        var guides = _anim.Mover.Mapping == MoverMapping.ConstantScreenSpeed
+            ? new[] { (mv.ReferenceSpeedMs, $"{mv.ReferenceSpeedMs:0.#} m/s ref") }
+            : new[] { (mv.ReferenceSpeedMs, $"{mv.ReferenceSpeedMs:0.#} m/s ref"), (still, $"{still:0.###} m/s still") };
+        foreach (var (speed, label) in guides)
         {
             float y = Y(speed);
             for (float x = p.X; x < p.X + w; x += 8) dl.AddLine(new Vector2(x, y), new Vector2(Math.Min(x + 4, p.X + w), y), guide);
@@ -609,6 +646,7 @@ public sealed partial class SimWindow
         if (edited)
         {
             _anim.Preset = "manual";
+            _animPresetChosen = true;
             MarkAnim();
         }
     }
@@ -777,6 +815,7 @@ public sealed partial class SimWindow
             try
             {
                 _anim = AnimationSpec.Load(_animSpecPath);
+                _animPresetChosen = true; // the file's preset wins
                 _animOverlayFromView = false;
                 _animResPreset = Math.Max(0, Array.FindIndex(Resolutions, x => x.W == _anim.Render.Width && x.H == _anim.Render.Height));
                 if (Resolutions[_animResPreset].W != _anim.Render.Width) _animResPreset = Resolutions.Length - 1;

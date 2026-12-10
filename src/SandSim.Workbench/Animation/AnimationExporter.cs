@@ -147,6 +147,80 @@ public static class AnimationExporter
         return result;
     }
 
+    /// <summary>
+    /// A/B comparison video: both clips rendered at the same video time, side by side (each half
+    /// <paramref name="halfW"/> × <paramref name="halfH"/>), with a label strip above each half. Frames go to
+    /// &lt;folder&gt;/ab-frames, the video to &lt;folder&gt;/&lt;name&gt;.mp4. If the clips differ in length, the shorter one holds
+    /// its last frame (the strip says "ended"). Labels are drawn with the canvas font, so ffmpeg needs no drawtext.
+    /// </summary>
+    public static ExportResult RunSideBySide(AnimationClip a, string labelA, AnimationClip b, string labelB,
+        IReadOnlyList<MaterialInfo> materials, MaterialPhaseTable? phases, string folder, string name, int halfW = 960, int halfH = 540,
+        ExportProgress? progress = null, CancellationToken ct = default)
+    {
+        progress ??= new ExportProgress();
+        var wall = Stopwatch.StartNew();
+        halfW &= ~1; halfH &= ~1;
+        const int strip = 40;
+        int fps = Math.Clamp(a.Spec.Render.Fps, 1, 120);
+        int n = Math.Max(a.Curve.FrameCount(fps), b.Curve.FrameCount(fps));
+        string frames = Path.Combine(folder, "ab-frames");
+        Directory.CreateDirectory(frames);
+        foreach (var old in Directory.EnumerateFiles(frames, "frame_*.png")) File.Delete(old);
+        var result = new ExportResult { Folder = folder, FramesFolder = frames, FrameCount = n, DurationS = n / (double)fps };
+        a.CropRect(); b.CropRect();
+        progress.Phase = "rendering A/B frames";
+        progress.Reset(n);
+        int workers = Math.Clamp(Environment.ProcessorCount - 1, 1, 6);
+        int chunk = (n + workers - 1) / workers;
+        Parallel.For(0, workers, new ParallelOptions { CancellationToken = ct, MaxDegreeOfParallelism = workers }, w =>
+        {
+            var ra = new AnimationRenderer(a, materials, phases);
+            var rb = new AnimationRenderer(b, materials, phases);
+            var ca = new Canvas(halfW, halfH);
+            var cb = new Canvas(halfW, halfH);
+            var full = new Canvas(2 * halfW, halfH + strip);
+            int from = w * chunk, to = Math.Min(n, from + chunk);
+            for (int i = from; i < to; i++)
+            {
+                double v = i / (double)fps;
+                ra.Render(Math.Min(v, a.Curve.DurationS), ca);
+                rb.Render(Math.Min(v, b.Curve.DurationS), cb);
+                full.Clear(new Rgb(12, 12, 16));
+                for (int y = 0; y < halfH; y++)
+                    for (int x = 0; x < halfW; x++)
+                    {
+                        full.Set(x, y + strip, ca.Get(x, y));
+                        full.Set(x + halfW, y + strip, cb.Get(x, y));
+                    }
+                full.FillRect(halfW - 1, 0, halfW + 1, halfH + strip, new Rgb(200, 200, 210));
+                Label(full, 0, labelA, v > a.Curve.DurationS + 1e-9);
+                Label(full, halfW, labelB, v > b.Curve.DurationS + 1e-9);
+                PngEncoder.Write(Path.Combine(frames, FrameFileName(i)), full.Pixels, full.Width, full.Height);
+                progress.Tick();
+            }
+
+            void Label(Canvas c, int x0, string text, bool ended)
+            {
+                string s = ended ? text + "  (ended)" : text;
+                int scale = 3;
+                int tw = Canvas.TextWidth(s, scale);
+                c.Text(x0 + (halfW - tw) / 2.0, (strip - Canvas.TextHeight(scale)) / 2.0, s, scale, new Rgb(240, 240, 250));
+            }
+        });
+        string ffmpeg = ResolveFfmpeg(a.Spec.Output.Ffmpeg);
+        string mp4 = Path.Combine(folder, AnimationSpec.SafeFileName(name) + ".mp4");
+        progress.Phase = "encoding A/B MP4";
+        var err = RunFfmpeg(ffmpeg, folder, ct,
+            "-y", "-hide_banner", "-loglevel", "error", "-framerate", fps.ToString(CultureInfo.InvariantCulture),
+            "-i", Path.Combine("ab-frames", FramePattern), "-c:v", "libx264", "-pix_fmt", "yuv420p",
+            "-crf", Math.Clamp(a.Spec.Output.Crf, 0, 51).ToString(CultureInfo.InvariantCulture), "-preset", "medium",
+            "-movflags", "+faststart", mp4);
+        if (err == null) result.Mp4Path = mp4; else result.Problems.Add("MP4: " + err);
+        progress.Phase = result.Problems.Count > 0 ? "finished with problems" : "done";
+        result.Elapsed = wall.Elapsed;
+        return result;
+    }
+
     /// <summary>Per-frame table: frame, video_s, sim_s, rate, holding, recorded frame A/B and blend weight.</summary>
     public static void WriteTiming(AnimationClip clip, int fps, int n, string path)
     {

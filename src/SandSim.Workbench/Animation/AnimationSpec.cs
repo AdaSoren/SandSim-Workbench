@@ -197,6 +197,8 @@ public sealed class AnimationSpec
         Mover.Source = string.IsNullOrWhiteSpace(Mover.Source) ? "auto" : Mover.Source.Trim().ToLowerInvariant();
         if (!(Mover.StillSpeedMs >= 0) || !double.IsFinite(Mover.StillSpeedMs)) Mover.StillSpeedMs = 0; // 0 = automatic
         if (!(Mover.ReferenceSpeedMs >= 0) || !double.IsFinite(Mover.ReferenceSpeedMs)) Mover.ReferenceSpeedMs = 0;
+        if (!(Mover.ScreenSpeedMs >= 0) || !double.IsFinite(Mover.ScreenSpeedMs)) Mover.ScreenSpeedMs = 0;
+        if (!Enum.IsDefined(Mover.Mapping)) Mover.Mapping = MoverMapping.Log;
         if (!(Mover.RampVideoS >= 0) || !double.IsFinite(Mover.RampVideoS)) Mover.RampVideoS = 0;
         if (!(Mover.TopFraction >= 0) || !double.IsFinite(Mover.TopFraction)) Mover.TopFraction = 0;
         Mover.TopFraction = Math.Min(Mover.TopFraction, 1);

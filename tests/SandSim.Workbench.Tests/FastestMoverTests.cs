@@ -136,6 +136,68 @@ public class FastestMoverMappingTests
     }
 
     [Fact]
+    public void Inverse_mapping_is_monotonic_clamped_and_keeps_screen_speed_constant()
+    {
+        const double screen = 2.0; // sim m per video s
+        double prev = double.MaxValue;
+        for (double lg = -3; lg <= 6; lg += 0.05)
+        {
+            double v = Math.Pow(10, lg);
+            double r = FastestMover.RateForSpeedInverse(v, Slow, Fast, screen);
+            Assert.True(r <= prev + 1e-15, $"rate rose at speed {v}");
+            Assert.InRange(r, Slow - 1e-15, Fast + 1e-15);
+            prev = r;
+            // Inside the clamp (20 m/s .. 2000 m/s here) the fastest mover covers the same sim distance per video second.
+            if (v > screen / Fast * 1.001 && v < screen / Slow * 0.999) Assert.Equal(screen, r * v, 9);
+        }
+        Assert.Equal(Fast, FastestMover.RateForSpeedInverse(0, Slow, Fast, screen));
+        Assert.Equal(Fast, FastestMover.RateForSpeedInverse(double.NaN, Slow, Fast, screen));
+        Assert.Equal(Slow, FastestMover.RateForSpeedInverse(1e5, Slow, Fast, screen));
+        Assert.Equal(0.05, FastestMover.RateForSpeedInverse(1000, 0.05, 0.01, screen)); // fast below slow → slow
+    }
+
+    [Fact]
+    public void Inverse_default_screen_speed_plays_the_reference_at_the_slowest_rate()
+    {
+        var o = new MoverPresetOptions { Mapping = MoverMapping.ConstantScreenSpeed, SlowRate = Slow };
+        double d = FastestMover.ResolveScreenSpeed(o, Ref);
+        Assert.Equal(Slow * Ref, d, 12);
+        Assert.Equal(Slow, FastestMover.RateForSpeedInverse(Ref, Slow, Fast, d), 12);
+        Assert.Equal(7, FastestMover.ResolveScreenSpeed(new MoverPresetOptions { ScreenSpeedMs = 7 }, Ref));
+    }
+
+    [Fact]
+    public void Inverse_with_a_target_solves_the_screen_speed()
+    {
+        // Debris that never stops (zero-G): 1000 m/s at first, then 300 m/s for the rest of the second.
+        var track = new MoverTrack
+        {
+            Source = MoverSource.SpeedOverlay,
+            Samples = Enumerable.Range(0, 1001).Select(i => new MoverSample(i * 0.001, i < 3 ? 1000 : 300)).ToList(),
+        };
+        var o = new MoverPresetOptions { Mapping = MoverMapping.ConstantScreenSpeed, SlowRate = Slow, FastRate = Fast, TargetDurationS = 12, RampVideoS = 0.5 };
+        var (keys, fast, screen) = FastestMover.BuildInverse(track, 0, 1, o, Ref);
+        var c = new TimeCurve(0, 1, keys);
+        Assert.Equal(12, c.DurationS, 1);
+        Assert.Equal(Fast, fast);
+        Assert.Equal(screen / 300, c.RateAt(0.5), 6); // constant screen speed in the 300 m/s stretch
+        // Without a target: the default screen speed, so the 300 m/s stretch is much slower and the clip much longer.
+        var (k0, _, d0) = FastestMover.BuildInverse(track, 0, 1, new MoverPresetOptions { Mapping = MoverMapping.ConstantScreenSpeed, SlowRate = Slow, FastRate = Fast, TargetDurationS = 0 }, Ref);
+        Assert.Equal(Slow * Ref, d0, 12);
+        Assert.True(new TimeCurve(0, 1, k0).DurationS > 100);
+    }
+
+    [Fact]
+    public void Mapping_names_parse()
+    {
+        Assert.Equal(MoverMapping.Log, FastestMover.ParseMapping("log"));
+        Assert.Equal(MoverMapping.ConstantScreenSpeed, FastestMover.ParseMapping("inverse"));
+        Assert.Equal(MoverMapping.ConstantScreenSpeed, FastestMover.ParseMapping("constant-screen-speed"));
+        Assert.Equal(MoverMapping.ConstantScreenSpeed, FastestMover.ParseMapping("constantScreenSpeed"));
+        Assert.Null(FastestMover.ParseMapping("sideways"));
+    }
+
+    [Fact]
     public void Still_speed_defaults_to_a_twentieth_of_the_reference()
     {
         Assert.Equal(50, FastestMover.ResolveStillSpeed(new MoverPresetOptions(), 1000), 9);
@@ -244,6 +306,45 @@ public class FastestMoverSpecTests
         Assert.Equal("bodies", back.Mover.Source);
         Assert.False(back.Mover.CropOnly);
         Assert.Equal(14, back.Mover.TargetDurationS);
+        Assert.Equal(MoverMapping.Log, back.Mover.Mapping); // default
+    }
+
+    [Fact]
+    public void Inverse_mapping_round_trips_through_json()
+    {
+        var spec = new AnimationSpec { Preset = "mover", Mover = { Mapping = MoverMapping.ConstantScreenSpeed, ScreenSpeedMs = 2.5 }, Render = { Interpolation = FrameInterpolation.Hold } };
+        string json = spec.ToJson();
+        Assert.Contains("\"mapping\": \"constantScreenSpeed\"", json);
+        var back = AnimationSpec.FromJson(json);
+        Assert.Equal(json, back.ToJson());
+        Assert.Equal(MoverMapping.ConstantScreenSpeed, back.Mover.Mapping);
+        Assert.Equal(2.5, back.Mover.ScreenSpeedMs);
+        Assert.Equal(FrameInterpolation.Hold, back.Render.Interpolation);
+        // Hand edits: negative screen speed → automatic; integer mapping accepted; unknown number → log.
+        var h = AnimationSpec.FromJson("""{ "mover": { "mapping": 1, "screenSpeedMs": -3 } }""");
+        Assert.Equal(MoverMapping.ConstantScreenSpeed, h.Mover.Mapping);
+        Assert.Equal(0, h.Mover.ScreenSpeedMs);
+        Assert.Equal(MoverMapping.Log, AnimationSpec.FromJson("""{ "mover": { "mapping": 9 } }""").Mover.Mapping);
+    }
+
+    [Fact]
+    public void Default_preset_is_mover_with_speed_data_and_auto_without()
+    {
+        var g = new GridInfo(8, 4, 0.1);
+        TimelineFrame F(double t, bool speed, bool body)
+        {
+            var snap = new FrameSnapshot(t, g);
+            snap.Overlays[OverlayKind.Material] = new float[g.CellCount];
+            if (speed) snap.Overlays[OverlayKind.Speed] = new float[g.CellCount];
+            if (body) snap.Bodies.Add(new BodyState { Id = 1, CellCount = 5 });
+            return new TimelineFrame { Snapshot = snap, Events = Array.Empty<EventStatus>() };
+        }
+        Assert.Equal("mover", AnimationPresets.DefaultFor(new[] { F(0, true, false), F(1, true, false) }));
+        Assert.Equal("mover", AnimationPresets.DefaultFor(new[] { F(0, false, true), F(1, false, true) }));
+        Assert.Equal("auto", AnimationPresets.DefaultFor(new[] { F(0, false, false), F(1, false, false) })); // displacement only
+        Assert.Equal("auto", AnimationPresets.DefaultFor(Array.Empty<TimelineFrame>()));
+        // The spec class itself still defaults to auto, so saved specs without "preset" load as before.
+        Assert.Equal("auto", new AnimationSpec().Preset);
     }
 
     [Fact]

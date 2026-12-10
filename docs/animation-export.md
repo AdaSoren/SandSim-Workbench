@@ -45,7 +45,11 @@ src/SandSim.Runner/AnimCommand.cs        `SandSim.Runner anim`: record headless 
      on the scrub bar as a small tick.
    - **Fastest mover: slow while fast things fly**: the rate follows the fastest thing moving at each moment. It
      is slow while something fast is in the air and speeds up as things settle, even where no event starts. See
-     [Fastest mover](#fastest-mover) below.
+     [Fastest mover](#fastest-mover) below. **This is the default** (Jon, 10 Dec) when the recording has speed data
+     (a Speed overlay, as on claude-code-v2, or bodies, as on the stub's projectiles). Without speed data the
+     default stays Auto: the mover would only have the rough displacement estimate (question 21 is open). Once you
+     pick a preset, edit a key or load a spec, your choice sticks. Saved spec files without a `preset` field still
+     load as auto.
    - **Constant rate**: one rate for the whole clip.
    - **Manual keys**: editing any key switches to this. Each key has a sim time (ms), a rate, an optional **hold**
      (a freeze frame of that many video seconds) and an optional label. You can also use **Add key at playhead**,
@@ -103,8 +107,19 @@ end of the event with adaptive recording (`--fine 5e-5 --fine-span 3e-3`; turn i
 at `--max-sim` seconds of sim or a `--wall-cap` of wall time. Then it exports and writes `still-N.png` at `--stills`
 fractions of the clip.
 
-`--preset mover` uses the fastest-mover curve instead of auto (`--target` sets its target length too). It also takes
-`--ref-speed M/S`, `--still M/S`, `--ramp VIDEO_S` and `--mover-source auto|speed|bodies|displacement`. The log line
+Without `--preset` (and without `--spec`), the runner picks the same default as the app: `mover` when the recording
+has speed data, else `auto`. It logs which one it picked. `--preset mover` forces the fastest-mover curve
+(`--target` sets its target length too). It also takes `--ref-speed M/S`, `--still M/S`, `--ramp VIDEO_S`,
+`--mover-source auto|speed|bodies|displacement` and `--mover-mapping log|inverse`. `--interp blend|hold|nearest`
+sets how frames between recorded frames are drawn. `--stills-sim 0.0016,0.03` adds stills at those sim times
+(`still-sim-N.png`), which are the same moments whatever the curve.
+
+**A/B renders** (`--ab mapping` or `--ab interp`) record once and render the same recording twice, with one
+setting changed, into `<out>/<A>/` and `<out>/<B>/`. Each gets its own MP4, stills and `mover-speed.csv`. The
+runner then writes `<out>/<name>-ab-<what>.mp4`: both halves side by side at the same video time (960×540 each),
+with a label strip above each half. Labels use the workbench's own font, so ffmpeg needs no `drawtext`. If one
+side is shorter, it holds its last frame and its label says "(ended)". `mapping` compares `log` (A) with
+`inverse`, i.e. constant screen speed (B). `interp` compares `blend` (A) with `hold` (B). The log line
 says which data the speed came from. `mover-speed.csv` in the output folder lists, for each recorded frame, the sim
 time, the measured speed and the resulting rate. `--preset` also overrides the preset of a `--spec` file.
 
@@ -122,10 +137,12 @@ This caught an ImGui assertion (`EnterReturnsTrue` on InputDouble) that unit tes
   "startSimS": null, "endSimS": null,    // null = from the events
   "leadS": 0.001, "tailS": 0,
   "easing": "smooth",                    // smooth | logLinear | step
-  "preset": "auto",                      // auto | mover | constant | manual
+  "preset": "auto",                      // auto | mover | constant | manual (a file without it loads as auto)
   "auto": { "slowRate": 0.001, "fastRate": 0.1, "slowLeadS": 0.0005, "slowSpanS": 0.002,
             "rampS": 0.01, "gapVideoS": 0.75, "slowFor": "launched", "targetDurationS": 10 },
-  "mover": { "slowRate": 0.001, "fastRate": 0.1, "referenceSpeedMs": 0, "stillSpeedMs": 0, "rampVideoS": 0.5,
+  "mover": { "mapping": "log",           // log | constantScreenSpeed
+             "screenSpeedMs": 0,         // constantScreenSpeed only; 0 = slowRate × reference
+             "slowRate": 0.001, "fastRate": 0.1, "referenceSpeedMs": 0, "stillSpeedMs": 0, "rampVideoS": 0.5,
              "minCells": 4, "topFraction": 0.005, "source": "auto", "cropOnly": true, "targetDurationS": 10 },
   "keys": [ { "simTimeS": 0.0123, "rate": 0.001, "holdS": 0.5, "label": "impact" }, { "simTimeS": 0.05, "rate": 2 } ],
   "render": { "overlay": "material", "width": 1280, "height": 720, "fps": 30, "interpolation": "blend",
@@ -167,7 +184,16 @@ It sits next to Auto and Constant and does not change them.
      motion. The UI shows it in amber.
    - None (one frame, nothing recorded): the clip plays at the fast rate.
    Speeds above 100 km/s are treated as bad data.
-2. **Map speed to rate**, linearly in log-log. At or above the **Reference speed**, the rate is the **Slowest
+2. **Map speed to rate.** There are two mappings (**Mapping**, `mover.mapping`; A/B test requested by Jon, 10 Dec).
+   The default is **log**:
+   - **constant screen speed** (`"constantScreenSpeed"`, runner `inverse`): rate = screen speed / speed, clamped
+     to [slowest, fastest]. Inside the clamp, rate × speed is the same for every speed, so the fastest mover
+     always covers the same sim distance per second of video and crosses the picture at the same pace. Screen speed
+     0 (default) means slowest rate × reference speed, so the reference speed plays at the slowest rate. With a
+     **Target length**, the screen speed is solved instead, and the slowest and fastest rates stay as set. So,
+     unlike log, a short target can make the impact itself play faster than the slowest rate. The still speed is
+     not used.
+   - **log**, described below, linearly in log-log. At or above the **Reference speed**, the rate is the **Slowest
    rate** (x0.001). At or below **Still below**, it is the **Fastest rate**. In between, log(rate) falls linearly
    with log(speed), so the mapping is monotonic and clamped. Reference speed 0 (default) means the launched
    projectile's speed, else 1000 m/s. Still below 0 (default) means reference / 20, i.e. 50 m/s for a 1 km/s
@@ -188,6 +214,57 @@ It sits next to Auto and Constant and does not change them.
 
 In the app, the measurement (the slow part: one pass over the Speed overlay per frame) is cached and redone only when
 the range, the frame, the source or the outlier settings change. Rates, ramp and target only rebuild the keys.
+
+## A/B renders, 10 Dec
+
+Jon asked for A/B tests of the rate mapping (question 16) and of the interpolation (question 6). Both use the
+ship-modular slug demo (claude-code-v2, `scenarios/v2/ship/k2-2-cargo-slug.json`, fastest mover, target 12 s,
+1 s tail, 1280×720 at 30 fps). Each pair comes from one recording (`--ab`), so A and B show exactly the same sim
+data.
+
+```
+dotnet run --project src/SandSim.Runner -- anim --model claude-code-v2 --scenario scenarios/v2/ship/k2-2-cargo-slug.json \
+    --out /workspace/sand-sim-workbench-shots/anim-ab-mapping --name anim-demo-mover --preset mover --ab mapping \
+    --max-sim 1.0 --after 1.0 --wall-cap 420 --target 12 --mem-mb 2048 --budget 900 --stills-sim 0.0016,0.03,0.4
+# interpolation: --out .../anim-ab-interp --ab interp --mover-mapping log --stills-sim 0.001025,0.00131,0.00197,0.00412,0.0105
+```
+
+**Mapping** (`/workspace/sand-sim-workbench-shots/anim-ab-mapping/`: `log/`, `inverse/`,
+`anim-demo-mover-ab-mapping.mp4`). Both clips are 12.00 s (361 frames).
+
+| | A: log | B: constant screen speed |
+|---|---|---|
+| solved | fastest rate x770 (never reached: debris never drops below the 50 m/s still speed) | screen speed 25.5 m of sim per video s |
+| impact (1.6 ms) | x0.0018, reached at 1.44 s of video | x0.026, reached at 0.07 s |
+| 30 ms | x0.013, at 3.5 s | x0.045, at 0.65 s |
+| 400 ms | x0.020, at 9.0 s | x0.049, at 5.0 s |
+
+With the same 12 s, log spends its time on the impact: the first 30 ms take 3.5 s of video. Constant screen speed
+spends it on the flying debris: the impact is over in a few frames, and the ~300 m/s debris crosses the hull at an
+even pace for the rest of the clip. The pace stays steady because rate × speed is constant, but the penetration
+itself is barely visible. Without a target, constant screen speed defaults to 1 m of sim per video second, which
+puts the impact at x0.001 but makes this clip about 4 minutes long, because the debris is always at 300 m/s. The
+matching stills are `still-sim-1..3.png` (same sim time in both) and `still-1..3.png` (same video time).
+
+**Interpolation** (`/workspace/sand-sim-workbench-shots/anim-ab-interp/`: `blend/`, `hold/`,
+`anim-demo-mover-ab-interp.mp4`). Same curve, both 12.00 s. The recording hit the 2 GB cap and was decimated
+(272 frames kept), so right after impact recorded frames are about 0.3 ms of sim apart. At x0.0011–0.002 that is
+0.15–0.3 s of video per recorded frame. In this gap:
+
+- **hold** freezes the picture and then jumps: around 1.0–1.3 ms of sim, one recorded frame stays on screen for
+  about 7 video frames;
+- **blend** keeps moving: cells cross-fade and bodies glide between their recorded positions, but you see debris
+  half-faded in before the recording has it.
+
+Picked stills (same moments in both):
+
+- `still-sim-2.png`, sim 1.31 ms, blend weight 0.67: blend shows the debris bodies (#1, #3, #4, #9) fanning out
+  with velocity arrows; hold still shows the earlier frame, with the slug just entering the hull and no debris yet.
+- `still-sim-4.png`, sim 4.12 ms, blend weight 0.50: blend already shows the slug's secondary impact on the
+  shelf ("event 2", with its outline and path). Hold shows the earlier frame, where nothing has happened there
+  yet.
+
+Further out (≥ 10 ms) both look the same, because recorded frames are dense enough for the rate there.
 
 ## Recording density
 
@@ -274,6 +351,8 @@ Limits:
    Would you rather have hands that adapt to the clip (one turn per clip-length decade)?
 6. **Interpolation default = blend.** Cross-fading cells is smooth, but it shows states the sim never had (ghosting).
    *Hold* is honest but steppy in deep slow motion. Which should be the default?
+   **A/B test requested by Jon, 10 Dec.** See [A/B renders, 10 Dec](#ab-renders-10-dec). Blend stays the default
+   until Jon picks.
 7. **Particle streaks** only cover matter that was not there when the clip started (debris, spray, the projectile),
    so damaged structure doesn't smear. Do you also want streaks on moving structure (e.g. from the Speed overlay)?
 8. **Export defaults**: 1280×720, 30 fps, H.264 CRF 18, PNGs kept, folder `~/SandSimAnimations/<name>-<time>`. Any
@@ -301,12 +380,27 @@ Limits:
 16. **Mapping linear in log-log** between still and reference. An alternative is rate ∝ 1/speed, i.e. a constant
     on-screen speed for the fastest mover, clamped to [slowest, fastest]. That keeps the fastest thing moving at the
     same pixels per second throughout, but it ties the slope to the slowest/fastest ratio. Do you prefer that?
+    **A/B test requested by Jon, 10 Dec.** Both are now selectable (`mover.mapping`). See
+    [A/B renders, 10 Dec](#ab-renders-10-dec). Log stays the default until Jon picks.
 17. **Outliers**: the 99.5th percentile of the moving cells, but at least 4 cells, inside the frame. Is that enough
     to stop single-cell gas or spall from keeping the clip slow, or should it be mass-weighted (Density overlay)?
 18. **Ramp 0.5 video s per ×10**: going from x0.001 to x0.1 takes about 1 s of video each way. Faster or slower?
 19. **Target length 10 s** solves the fastest rate, same as auto. When the slow parts alone are longer than the target
     (a long fast flight), the clip comes out longer. Should the target also be allowed to raise the slowest rate?
-20. **Default preset** stays *auto*. Should *fastest mover* be the default for v2 models (which record Speed) and auto
-    for the rest?
-21. **Displacement fallback** is rough: it undercounts small fast things and counts melting as motion. For models
+20. ~~**Default preset** stays *auto*. Should *fastest mover* be the default for v2 models (which record Speed) and
+    auto for the rest?~~ **Answered (Jon, 10 Dec): yes.** Fastest mover is now the default in the app and the
+    runner when the recording has a Speed overlay or bodies; otherwise auto (see 21).
+21. **Displacement fallback** is rough (still open: models without a Speed overlay or bodies keep auto as the default): it undercounts small fast things and counts melting as motion. For models
     without Speed or bodies, would you rather the mover preset refused and fell back to auto?
+
+### A/B follow-up (10 Dec)
+
+22. **Constant screen speed with a target length** solves the screen speed, so on ship-modular the impact plays at
+    x0.026 and is over in about 0.1 s of video (see [A/B renders](#ab-renders-10-dec)). Should the slowest rate be a
+    hard minimum duration instead, e.g. "always at least 1 s of video for the impact"? The rest would then be fitted
+    to the target, as the log mapping does with its fastest rate.
+23. **A/B renders share one recording**, and the recording was decimated to 272 frames by the 2 GB memory cap, which
+    is what makes hold steppy right after the impact. Should the A/B (and the default runner run) record with a bigger
+    cap or only the needed overlays (question 10), so hold is judged on a denser recording?
+24. **Side-by-side layout**: 2 × 960×540 with a 40 px label strip (1920×580). Would you rather have them stacked
+    top/bottom (the ship scenes are wide) or have the two halves at full 1280×720?

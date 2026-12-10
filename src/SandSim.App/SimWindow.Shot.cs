@@ -54,7 +54,7 @@ public sealed partial class SimWindow
             case 1 when _shotFrame > 20 && !_sim.AnyEventActive && !_session.PlayToEndActive && _session.Busy == null && TimelineFrames.Length > 3:
                 _showAnimation = true;
                 _anim.Name = "ui-check";
-                if (ShotPreset != null) _anim.Preset = ShotPreset;
+                if (ShotPreset != null) { _anim.Preset = ShotPreset; _animPresetChosen = true; }
                 MarkAnim();
                 _shotStage = 2;
                 _shotFrame = 0;

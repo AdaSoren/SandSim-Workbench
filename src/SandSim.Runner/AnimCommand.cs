@@ -42,6 +42,10 @@ public static class AnimCommand
         public string? Preset;            // "auto" (default), "mover", "constant"; overrides the spec file's preset
         public double? RefSpeedMs, StillSpeedMs, RampVideoS;
         public string? MoverSource;
+        public string? MoverMapping;      // log | inverse (constant screen speed)
+        public string? Interp;            // blend | hold | nearest
+        public string? Ab;                // mapping | interp: record once, render A and B and a side-by-side MP4
+        public double[] StillsSim = Array.Empty<double>(); // extra stills at these sim times (s), same moments in A and B
     }
 
     public static int Run(ModelCatalog catalog, IReadOnlyList<WorkbenchScene> neutral, Options o, TextWriter log)
@@ -129,13 +133,58 @@ public static class AnimCommand
         spec.Output.Folder = o.Out;
         if (o.AfterS > 0 && o.SpecPath == null) spec.TailS = o.AfterS + 1e-9; // include the recorded settling
         if (o.Preset != null) spec.Preset = o.Preset.Trim().ToLowerInvariant();
+        else if (o.SpecPath == null)
+        {
+            // No preset asked for: fastest mover when the recording has speed data (Jon, 10 Dec), else auto.
+            spec.Preset = AnimationPresets.DefaultFor(frames);
+            log.WriteLine($"preset: {spec.Preset} (default for this recording)");
+        }
         if (o.RefSpeedMs is double rs) spec.Mover.ReferenceSpeedMs = rs;
         if (o.StillSpeedMs is double st) spec.Mover.StillSpeedMs = st;
         if (o.RampVideoS is double rp) spec.Mover.RampVideoS = rp;
         if (o.MoverSource != null) spec.Mover.Source = o.MoverSource;
+        if (o.MoverMapping != null)
+            spec.Mover.Mapping = FastestMover.ParseMapping(o.MoverMapping) ?? throw new ArgumentException($"--mover-mapping: unknown '{o.MoverMapping}' (log | inverse)");
+        if (o.Interp != null) spec.Render.Interpolation = Enum.Parse<FrameInterpolation>(o.Interp, ignoreCase: true);
         spec.Normalise();
-        var tracks = s.Tracks;
-        var launched = s.LaunchedEventIds;
+        var phases = MaterialPhaseTable.For(entry, snap.Materials);
+
+        if (o.Ab == null)
+        {
+            var (clip1, result1) = RenderOne(spec, frames, s.Tracks, s.LaunchedEventIds, snap.Materials, phases, o.Out, o, log);
+            log.WriteLine($"total wall {wall.Elapsed.TotalSeconds:F0} s");
+            return result1.Ok ? 0 : 4;
+        }
+
+        // A/B: the same recording rendered twice with one setting changed, then side by side.
+        var (nameA, nameB, labelA, labelB, apply) = o.Ab.Trim().ToLowerInvariant() switch
+        {
+            "mapping" => ("log", "inverse", "A: log mapping", "B: constant screen speed",
+                (Action<AnimationSpec, bool>)((sp, isB) => { sp.Preset = "mover"; sp.Mover.Mapping = isB ? MoverMapping.ConstantScreenSpeed : MoverMapping.Log; })),
+            "interp" => ("blend", "hold", "A: blend", "B: hold",
+                (Action<AnimationSpec, bool>)((sp, isB) => sp.Render.Interpolation = isB ? FrameInterpolation.Hold : FrameInterpolation.Blend)),
+            _ => throw new ArgumentException($"--ab: unknown '{o.Ab}' (mapping | interp)"),
+        };
+        var specA = spec.Clone(); apply(specA, false); specA.Name = $"{spec.Name}-{nameA}";
+        var specB = spec.Clone(); apply(specB, true); specB.Name = $"{spec.Name}-{nameB}";
+        log.WriteLine($"--- A/B '{o.Ab}': A = {nameA}");
+        var (clipA, resA) = RenderOne(specA, frames, s.Tracks, s.LaunchedEventIds, snap.Materials, phases, Path.Combine(o.Out, nameA), o, log);
+        log.WriteLine($"--- A/B '{o.Ab}': B = {nameB}");
+        var (clipB, resB) = RenderOne(specB, frames, s.Tracks, s.LaunchedEventIds, snap.Materials, phases, Path.Combine(o.Out, nameB), o, log);
+        var side = AnimationExporter.RunSideBySide(clipA, labelA, clipB, labelB, snap.Materials, phases, o.Out, $"{spec.Name}-ab-{o.Ab}");
+        log.WriteLine($"side by side: {side}");
+        log.WriteLine($"lengths: A {clipA.Curve.DurationS:0.00} s, B {clipB.Curve.DurationS:0.00} s");
+        log.WriteLine($"total wall {wall.Elapsed.TotalSeconds:F0} s");
+        return resA.Ok && resB.Ok && side.Ok ? 0 : 4;
+    }
+
+    /// <summary>Make the preset's keys, export the clip and its stills into <paramref name="outDir"/>.</summary>
+    private static (AnimationClip Clip, ExportResult Result) RenderOne(AnimationSpec spec, IReadOnlyList<TimelineFrame> frames,
+        IReadOnlyList<ProjectileTrack> tracks, int[] launched, IReadOnlyList<MaterialInfo> materials, MaterialPhaseTable? phases,
+        string outDir, Options o, TextWriter log)
+    {
+        spec.Output.Folder = outDir;
+        Directory.CreateDirectory(outDir);
         if (spec.Preset == "auto")
         {
             var probe = new AnimationClip(spec, frames, tracks, launched);
@@ -151,42 +200,43 @@ public static class AnimCommand
             var mw = Stopwatch.StartNew();
             var mv = FastestMover.ForClip(probe);
             spec.Keys = mv.Keys;
+            string mapping = spec.Mover.Mapping == MoverMapping.ConstantScreenSpeed
+                ? $"constant screen speed {mv.ScreenSpeedMs:G4} m per video s"
+                : $"log, still {mv.StillSpeedMs:0.###} m/s{(spec.Mover.StillSpeedMs > 0 ? "" : " (auto)")}";
             log.WriteLine($"fastest-mover preset: speed from {mv.Track.Note}; fastest {mv.Track.MaxSpeedMs:0.#} m/s over {mv.Track.Samples.Count} frames; " +
-                          $"reference {mv.ReferenceSpeedMs:0.#} m/s, still {mv.StillSpeedMs:0.###} m/s{(spec.Mover.StillSpeedMs > 0 ? "" : " (auto)")}; slow {TimeCurve.FormatRate(spec.Mover.SlowRate)}, fast {TimeCurve.FormatRate(mv.FastRate)}; " +
+                          $"reference {mv.ReferenceSpeedMs:0.#} m/s; mapping {mapping}; slow {TimeCurve.FormatRate(spec.Mover.SlowRate)}, fast {TimeCurve.FormatRate(mv.FastRate)}; " +
                           $"{mv.Keys.Count} keys ({mw.Elapsed.TotalSeconds:F1} s)");
             // The measured speeds and resulting rates, for checking.
-            Directory.CreateDirectory(o.Out);
             var csv = new StringBuilder("sim_s,speed_ms,rate\n");
             var c = spec.BuildCurve(probe.StartSimS, probe.EndSimS);
             foreach (var smp in mv.Track.Samples)
                 csv.Append(FormattableString.Invariant($"{smp.SimTimeS:R},{smp.SpeedMs:G6},{c.RateAt(smp.SimTimeS):G6}\n"));
-            File.WriteAllText(Path.Combine(o.Out, "mover-speed.csv"), csv.ToString());
+            File.WriteAllText(Path.Combine(outDir, "mover-speed.csv"), csv.ToString());
         }
         var clip = new AnimationClip(spec, frames, tracks, launched);
         log.WriteLine($"{clip.Moments.Count} events in the clip; slow motion for event(s) {string.Join(", ", clip.SlowMoments.Select(m => m.EventId))}");
         foreach (var m in clip.Moments.Take(8))
             log.WriteLine($"  {m.Label}: launch {TimeCurve.FormatSimTime(m.LaunchS)}, start {TimeCurve.FormatSimTime(m.StartS)}, end {TimeCurve.FormatSimTime(m.EndS)}");
-        log.WriteLine($"clip {TimeCurve.FormatSimTime(clip.StartSimS)} → {TimeCurve.FormatSimTime(clip.EndSimS)}: {clip.FramesInRange} recorded frames, {clip.Curve.DurationS:0.00} s of video at {spec.Render.Fps} fps, crop {clip.CropRect()}");
+        log.WriteLine($"clip {TimeCurve.FormatSimTime(clip.StartSimS)} → {TimeCurve.FormatSimTime(clip.EndSimS)}: {clip.FramesInRange} recorded frames, {clip.Curve.DurationS:0.00} s of video at {spec.Render.Fps} fps, interpolation {spec.Render.Interpolation}, crop {clip.CropRect()}");
 
-        var phases = MaterialPhaseTable.For(entry, snap.Materials);
         var progress = new ExportProgress();
-        var result = AnimationExporter.Run(clip, snap.Materials, phases, o.Out, progress);
+        var result = AnimationExporter.Run(clip, materials, phases, outDir, progress);
         log.WriteLine("export: " + result);
 
-        // Stills at fractions of the clip, full resolution.
-        var renderer = new AnimationRenderer(clip, snap.Materials, phases);
+        // Stills at fractions of the clip (still-N.png) and at sim times (still-sim-N.png), full resolution.
+        var renderer = new AnimationRenderer(clip, materials, phases);
         var canvas = new Canvas(spec.Render.Width, spec.Render.Height);
-        for (int i = 0; i < o.Stills.Length; i++)
+        void Still(double v, string file)
         {
-            double v = Math.Clamp(o.Stills[i], 0, 1) * clip.Curve.DurationS;
             renderer.Render(v, canvas);
             var info = renderer.Info(v);
-            string path = Path.Combine(o.Out, $"still-{i + 1}.png");
+            string path = Path.Combine(outDir, file);
             PngEncoder.Write(path, canvas.Pixels, canvas.Width, canvas.Height, System.IO.Compression.CompressionLevel.Optimal);
-            log.WriteLine($"still {path}: video {v:0.00} s, sim {TimeCurve.FormatSimTime(info.SimTimeS)}, rate {TimeCurve.FormatRate(info.Holding ? 0 : info.Rate)}");
+            log.WriteLine($"still {path}: video {v:0.00} s, sim {TimeCurve.FormatSimTime(info.SimTimeS)}, rate {TimeCurve.FormatRate(info.Holding ? 0 : info.Rate)}, frames {info.Sample.A + 1}->{info.Sample.B + 1} blend {info.Sample.Alpha:0.00}");
         }
-        log.WriteLine($"total wall {wall.Elapsed.TotalSeconds:F0} s");
-        return result.Ok ? 0 : 4;
+        for (int i = 0; i < o.Stills.Length; i++) Still(Math.Clamp(o.Stills[i], 0, 1) * clip.Curve.DurationS, $"still-{i + 1}.png");
+        for (int i = 0; i < o.StillsSim.Length; i++) Still(clip.Curve.VideoTimeAt(Math.Clamp(o.StillsSim[i], clip.StartSimS, clip.EndSimS)), $"still-sim-{i + 1}.png");
+        return (clip, result);
     }
 
     private static SimSnapshot Fresh(SimSession s)

@@ -72,6 +72,14 @@ public readonly record struct EventMoment(int EventId, string Label, double Laun
 /// <summary>Ready-made rate curves.</summary>
 public static class AnimationPresets
 {
+    /// <summary>
+    /// The preset to start with when nobody chose one: "mover" (fastest mover, Jon 10 Dec) when the recording has real
+    /// speed data (a Speed overlay or bodies), else "auto" (the mover would only have the rough displacement estimate;
+    /// question 21 is still open).
+    /// </summary>
+    public static string DefaultFor(IReadOnlyList<TimelineFrame> frames) =>
+        FastestMover.PickSource(frames, "auto") is MoverSource.SpeedOverlay or MoverSource.Bodies ? "mover" : "auto";
+
     /// <summary>One rate for the whole clip.</summary>
     public static List<RateKey> Constant(double startSimS, double rate) => new() { new RateKey(startSimS, rate) };
 
