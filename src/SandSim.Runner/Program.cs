@@ -8,7 +8,8 @@ using SandSim.Workbench;
 
 // SandSim.Runner (workbench): headless scenario runner over any model plugin. No display needed.
 //
-//   SandSim.Runner run <scenario.json> [--out DIR] [--model NAME] [--fail-on-audit]
+//   SandSim.Runner run <scenario.json> [--out DIR] [--model NAME] [--fail-on-audit] [--counters [--counter-scope process|sim-thread]]
+//                        --counters: hardware cache-miss counters per step -> counters.csv (Linux only; see docs/cache-counters.md)
 //   SandSim.Runner bench <scenario.json> [--scene S] [--model NAME] [--runs N] [--warmup N] [--seed N] [--threads N|off]
 //                        [--parallel N] [--battle N] [--out DIR]     time launch-to-health-ready at seeded aim points
 //   SandSim.Runner list                 models, their commits, and their scenes by source
@@ -17,7 +18,7 @@ using SandSim.Workbench;
 
 if (args.Length == 0 || args[0] is "-h" or "--help" or "help")
 {
-    Console.WriteLine("Usage:\n  SandSim.Runner run <scenario.json> [--out DIR] [--model NAME] [--fail-on-audit]\n  SandSim.Runner bench <scenario.json> [--scene S] [--model NAME] [--runs N] [--warmup N] [--seed N] [--threads N|off] [--parallel N] [--battle N] [--out DIR]\n  SandSim.Runner list\n  SandSim.Runner views [--model NAME] [--scene S] [--steps N] [--dt S] [--out DIR]   PNGs of the material, pressure, Game and Phase views\n  SandSim.Runner smoke [--model NAME] [--steps N]\n  SandSim.Runner anim --model NAME (--scene S | --scenario FILE) [--spec anim.json] [--out DIR] [--name N] [--width W --height H --fps 30|60] [--target S] [--max-sim S] [--wall-cap S] [--fine S --fine-span S | --no-adaptive] [--budget N] [--mem-mb MB] [--after S] [--overlay K] [--gif] [--stills 0.2,0.5] [--preset auto|mover|constant] [--ref-speed M/S] [--still M/S] [--ramp VIDEO_S] [--mover-source auto|speed|bodies|displacement] [--mover-mapping log|inverse] [--interp blend|hold|nearest] [--ab mapping|interp] [--stills-sim S,S]\n  SandSim.Runner pack make --model NAME --scene S --launch spec.json [--scenario FILE] [--out file.sandpack] [--anim anim.json] [--attach video.mp4] [--max-sim S] [--wall-cap S] [--frame-step S] [--fine S --fine-span S] [--after S] [--budget N] [--mem-mb MB] [--note TEXT] [--png DIR] [--overlays K,K] [--scale N] [--approach-cells N] [--impact-span S (0 = off)] [--impact-ease F]\n  SandSim.Runner pack info <file.sandpack>\n  SandSim.Runner pack export <file.sandpack> [--out DIR] [--overlays material,temperature,damage,speed] [--frames all|harness|ends|0,5,-1|3..9] [--scale N]\n  SandSim.Runner pack diff <a.sandpack> <b.sandpack>\n  SandSim.Runner pack sheet --pkg LABEL=a.sandpack [--pkg LABEL=b.sandpack] --times-us 64,72,120 [--overlay material] [--crop x0,y0,x1,y1] [--cell PX] --out sheet.png\n  SandSim.Runner example projectile|laser|blast|scenario\n\n--harness is accepted as an alias of --model. Models: stub plus models/*/model.json.");
+    Console.WriteLine("Usage:\n  SandSim.Runner run <scenario.json> [--out DIR] [--model NAME] [--fail-on-audit] [--counters [--counter-scope process|sim-thread]]\n  SandSim.Runner bench <scenario.json> [--scene S] [--model NAME] [--runs N] [--warmup N] [--seed N] [--threads N|off] [--parallel N] [--battle N] [--out DIR]\n  SandSim.Runner list\n  SandSim.Runner views [--model NAME] [--scene S] [--steps N] [--dt S] [--out DIR]   PNGs of the material, pressure, Game and Phase views\n  SandSim.Runner smoke [--model NAME] [--steps N]\n  SandSim.Runner anim --model NAME (--scene S | --scenario FILE) [--spec anim.json] [--out DIR] [--name N] [--width W --height H --fps 30|60] [--target S] [--max-sim S] [--wall-cap S] [--fine S --fine-span S | --no-adaptive] [--budget N] [--mem-mb MB] [--after S] [--overlay K] [--gif] [--stills 0.2,0.5] [--preset auto|mover|constant] [--ref-speed M/S] [--still M/S] [--ramp VIDEO_S] [--mover-source auto|speed|bodies|displacement] [--mover-mapping log|inverse] [--interp blend|hold|nearest] [--ab mapping|interp] [--stills-sim S,S]\n  SandSim.Runner pack make --model NAME --scene S --launch spec.json [--scenario FILE] [--out file.sandpack] [--anim anim.json] [--attach video.mp4] [--max-sim S] [--wall-cap S] [--frame-step S] [--fine S --fine-span S] [--after S] [--budget N] [--mem-mb MB] [--note TEXT] [--png DIR] [--overlays K,K] [--scale N] [--approach-cells N] [--impact-span S (0 = off)] [--impact-ease F]\n  SandSim.Runner pack info <file.sandpack>\n  SandSim.Runner pack export <file.sandpack> [--out DIR] [--overlays material,temperature,damage,speed] [--frames all|harness|ends|0,5,-1|3..9] [--scale N]\n  SandSim.Runner pack diff <a.sandpack> <b.sandpack>\n  SandSim.Runner pack sheet --pkg LABEL=a.sandpack [--pkg LABEL=b.sandpack] --times-us 64,72,120 [--overlay material] [--crop x0,y0,x1,y1] [--cell PX] --out sheet.png\n  SandSim.Runner example projectile|laser|blast|scenario\n\n--harness is accepted as an alias of --model. Models: stub plus models/*/model.json.");
     return 0;
 }
 
@@ -379,11 +380,19 @@ switch (args[0])
         string path = args[1];
         string? outDir = null, model = null;
         bool failOnAudit = false;
+        CounterOptions? counterOpts = null;
         for (int i = 2; i < args.Length; i++)
         {
             if (args[i] == "--out" && i + 1 < args.Length) outDir = args[++i];
             else if (args[i] is "--model" or "--harness" && i + 1 < args.Length) model = args[++i];
             else if (args[i] == "--fail-on-audit") failOnAudit = true;
+            else if (args[i] == "--counters") counterOpts ??= new CounterOptions();
+            else if (args[i] == "--counter-scope" && i + 1 < args.Length)
+            {
+                string sc = args[++i];
+                if (sc is not ("process" or "sim-thread")) { Console.Error.WriteLine("--counter-scope is process or sim-thread."); return 1; }
+                counterOpts = (counterOpts ?? new CounterOptions()) with { Scope = sc == "process" ? CounterScope.Process : CounterScope.SimThread };
+            }
             else { Console.Error.WriteLine($"Unknown argument '{args[i]}'."); return 1; }
         }
         var scenario = Scenario.Load(path);
@@ -395,7 +404,9 @@ switch (args[0])
         {
             var report = RunnerHost.LoadScene(m.Harness, entry, neutral, scenario.Scene);
             if (report != null) Console.WriteLine("  " + report);
-            var summary = ScenarioRunner.Run(m.Harness, scenario, outDir, Console.WriteLine, loadScene: false);
+            using var counters = counterOpts.HasValue ? new StepCounterRecorder() : null;
+            if (counterOpts is { } co) counters!.Configure(true, co); // opened on this thread, which also steps
+            var summary = ScenarioRunner.Run(m.Harness, scenario, outDir, Console.WriteLine, loadScene: false, counters: counters);
             foreach (var e in summary.LaunchErrors)
                 Console.WriteLine("  launch error: " + e);
             if (summary.StepFailed) return 3;

@@ -45,6 +45,13 @@ public sealed class SimSession : IDisposable
     private (int Id, EventFrameWhich Which, int EventCount)? _frameCacheKey;
     private FrameSnapshot? _frameCache;
     private readonly MaterialMassTracker _materialMass = new();
+    private readonly StepCounterRecorder _counters;
+
+    // Hardware counter settings (UI writes, sim thread applies; opening happens on the sim thread).
+    private volatile bool _countersEnabled;
+    private volatile int _counterScope;
+    private volatile bool _countersOnlyDuringSteps;
+    private volatile bool _countersClear;
 
     // Shared settings (UI writes, sim thread reads).
     private volatile bool _playing;
@@ -67,9 +74,11 @@ public sealed class SimSession : IDisposable
     private readonly List<ProjectileTrack> _tracks = new();
     private double _approachCellsPerFrame = 2;
 
-    public SimSession(ModelCatalog catalog, IReadOnlyList<WorkbenchScene>? neutralScenes = null, IReadOnlyList<SceneSpec>? officialScenes = null)
+    public SimSession(ModelCatalog catalog, IReadOnlyList<WorkbenchScene>? neutralScenes = null, IReadOnlyList<SceneSpec>? officialScenes = null,
+        Func<CounterOptions, IStepCounterSource>? counterSource = null)
     {
         _catalog = catalog;
+        _counters = new StepCounterRecorder(counterSource);
         _neutralScenes = neutralScenes ?? Array.Empty<WorkbenchScene>();
         _officialScenes = officialScenes ?? Array.Empty<SceneSpec>();
         _thread = new Thread(Loop, 64 * 1024 * 1024) { IsBackground = true, Name = "sim" };
@@ -175,6 +184,26 @@ public sealed class SimSession : IDisposable
     {
         get { lock (_auditLock) return _viewFrame; }
         set { lock (_auditLock) _viewFrame = value; RequestPublish(); }
+    }
+
+    /// <summary>
+    /// Read hardware counters (cache misses etc.) around every sim step. Off by default. The counters are opened
+    /// on the sim thread at the next step or publish; see docs/cache-counters.md.
+    /// </summary>
+    public bool CountersEnabled { get => _countersEnabled; set { _countersEnabled = value; RequestPublish(); } }
+
+    public CounterScope CounterScope { get => (CounterScope)_counterScope; set { _counterScope = (int)value; RequestPublish(); } }
+
+    /// <summary>Switch the counters on only while a step runs (running totals then cover steps only).</summary>
+    public bool CountersOnlyDuringSteps { get => _countersOnlyDuringSteps; set { _countersOnlyDuringSteps = value; RequestPublish(); } }
+
+    /// <summary>Forget the per-step counter history at the next sim-thread turn.</summary>
+    public void ClearCounterHistory() { _countersClear = true; RequestPublish(); }
+
+    private void ApplyCounterSettings()
+    {
+        _counters.Configure(_countersEnabled, new CounterOptions((CounterScope)_counterScope, _countersOnlyDuringSteps));
+        if (_countersClear) { _countersClear = false; _counters.ClearHistory(); }
     }
 
     public void RequestPublish()
@@ -663,9 +692,18 @@ public sealed class SimSession : IDisposable
         var sim = RequireSim();
         bool before = HasActiveEvent(sim.Events);
         if (before) dt = EventAwareDt(dt, sim);
+        ApplyCounterSettings();
+        _counters.BeforeStep();
         long t0 = Stopwatch.GetTimestamp();
-        _lastStep = _scenario != null && !_scenario.Finished ? _scenario.StepOnce(sim.SimTime + dt) : sim.Step(dt);
-        _lastStepWall = Stopwatch.GetElapsedTime(t0).TotalSeconds;
+        try
+        {
+            _lastStep = _scenario != null && !_scenario.Finished ? _scenario.StepOnce(sim.SimTime + dt) : sim.Step(dt);
+        }
+        finally
+        {
+            _lastStepWall = Stopwatch.GetElapsedTime(t0).TotalSeconds;
+            _counters.AfterStep(_lastStepWall, SafeSimTime(sim));
+        }
         RecordAudit();
         NoteStep(sim, dt);
         bool after = HasActiveEvent(sim.Events);
@@ -702,6 +740,11 @@ public sealed class SimSession : IDisposable
             return false;
         }
         return true;
+    }
+
+    private static double SafeSimTime(ISimHarness sim)
+    {
+        try { return sim.SimTime; } catch { return double.NaN; }
     }
 
     private void RecordAudit()
@@ -790,10 +833,12 @@ public sealed class SimSession : IDisposable
     private void Publish()
     {
         _publishRequested = false;
+        ApplyCounterSettings();
+        var counters = _counters.Status();
         var sim = _model?.Harness;
         if (sim == null)
         {
-            Volatile.Write(ref _snapshot, new SimSnapshot { Version = ++_version, LoadGeneration = _loadGeneration, Status = _status, Playing = _playing, PlayToEndActive = _playToEnd });
+            Volatile.Write(ref _snapshot, new SimSnapshot { Version = ++_version, LoadGeneration = _loadGeneration, Status = _status, Playing = _playing, PlayToEndActive = _playToEnd, Counters = counters });
             return;
         }
         try
@@ -889,6 +934,7 @@ public sealed class SimSession : IDisposable
                 Health = health,
                 LastStep = _lastStep,
                 LastStepWallS = _lastStepWall,
+                Counters = counters,
                 SelectedCell = sel,
                 SelectedInfo = info,
                 ViewedFrameKey = view,
@@ -905,7 +951,7 @@ public sealed class SimSession : IDisposable
         {
             _playing = false;
             _status = $"Snapshot failed: {e.GetType().Name}: {e.Message}";
-            Volatile.Write(ref _snapshot, new SimSnapshot { Version = ++_version, LoadGeneration = _loadGeneration, Status = _status, Model = _model?.Entry, PlayToEndActive = _playToEnd });
+            Volatile.Write(ref _snapshot, new SimSnapshot { Version = ++_version, LoadGeneration = _loadGeneration, Status = _status, Model = _model?.Entry, PlayToEndActive = _playToEnd, Counters = counters });
         }
     }
 
@@ -922,6 +968,7 @@ public sealed class SimSession : IDisposable
         {
             _model?.Unload();
             _model = null;
+            _counters.Dispose();
         }
         _wake.Dispose();
     }

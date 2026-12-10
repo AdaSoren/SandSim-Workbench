@@ -56,6 +56,8 @@ public sealed class SimSnapshot
     public IReadOnlyList<ComponentHealth> Health { get; init; } = Array.Empty<ComponentHealth>();
     public StepResult LastStep { get; init; }
     public double LastStepWallS { get; init; }
+    /// <summary>Hardware counters (cache misses etc.) per sim step; <see cref="CounterStatus.Off"/> unless turned on.</summary>
+    public CounterStatus Counters { get; init; } = CounterStatus.Off;
 
     /// <summary>InspectCell of the selected cell, captured on the sim thread.</summary>
     public (int X, int Y)? SelectedCell { get; init; }

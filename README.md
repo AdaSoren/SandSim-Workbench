@@ -143,6 +143,13 @@ query) at seeded aim points from the scenario's `aim` window, and writes `bench.
 `--threads` sets `SANDSIM_THREADS` (default 6, the P-core cap). The stub has no physics, so its numbers only prove the plumbing.
 `scenarios/v2/` holds the official bench and acceptance scenarios.
 
+## Cache counters (Linux)
+
+The **Performance** window (and `SandSim.Runner run ... --counters`, which writes `counters.csv`) reads the CPU's hardware
+counters around every sim step: cache misses, cache references, miss rate, cycles, instructions, misses per 1000
+instructions. It uses Linux `perf_event_open`, is off by default, and shows why when counters are unavailable (other
+OSes, containers, VMs). See `docs/cache-counters.md`.
+
 ## Threading
 
 All model code runs on one dedicated sim thread (`SimSession`). The UI posts requests (load,
