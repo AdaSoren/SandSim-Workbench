@@ -1,0 +1,33 @@
+{
+  "name": "planet-city-small-hit",
+  "description": "Multi-scale, small hit: a 6 cm steel slug at orbital speed (7.8 km/s), 30 degrees below horizontal, into the 10 cm steel skin of tower B (30 m tall) on the planet-city scene (0.25 m base cells). Needs the finest rung (1/16 cell = 1.6 cm) at the hit; everything else stays coarse.",
+  "scene": "planet-city",
+  "expect": "Refines to the finest rung around the slug only; the 160 x 64 m planet stays at base cells. Slug perforates the skin, crosses the floor's air and hits the far wall. Back to base cells afterwards; mass conserved.",
+  "durationS": 0.01,
+  "stepDtS": 0.0005,
+  "sampleIntervalS": 0.0005,
+  "snapshotTimesS": [0, 0.001, 0.005, 0.01],
+  "snapshotOverlays": ["material", "temperature", "pressure", "damage", "componentId", "bodyId"],
+  "ranges": {
+    "temperature": [250, 5000],
+    "pressure": [100, 5000000]
+  },
+  "writeEventFrames": true,
+  "maxSimTimeS": 0.5,
+  "events": [
+    {
+      "type": "projectile",
+      "name": "slug",
+      "atTimeS": 0,
+      "shape": "circle",
+      "material": "steel",
+      "radiusM": 0.03,
+      "speedMs": 7800,
+      "directionDeg": -30,
+      "targetXM": 50.0,
+      "targetYM": 50.0,
+      "start": "distanceBeforeTarget",
+      "startDistanceM": 3.0
+    }
+  ]
+}
