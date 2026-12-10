@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using SandSim.Core.Harness;
+using SandSim.Workbench;
 
 namespace SandSim.Runner;
 
@@ -33,12 +34,25 @@ public sealed class RunSummary
     public List<string> LaunchErrors { get; set; } = new();
     public List<string> Files { get; set; } = new();
     public Dictionary<string, double[]> RangesUsed { get; set; } = new();
+    /// <summary>Hardware counters were asked for (run --counters).</summary>
+    public bool CountersEnabled { get; set; }
+    public bool CountersAvailable { get; set; }
+    /// <summary>Why counters were unavailable, or which ones were missing.</summary>
+    public string? CountersReason { get; set; }
+    public string? CountersDescription { get; set; }
+    /// <summary>Sum over all steps (null fields = counter missing).</summary>
+    public CounterValues? CounterTotals { get; set; }
 }
 
 /// <summary>Runs a scenario against a harness and writes PNG / CSV / JSON output.</summary>
 public static class ScenarioRunner
 {
-    public static RunSummary Run(ISimHarness sim, Scenario scenario, string outputDir, Action<string>? log = null, bool loadScene = true)
+    /// <param name="counters">
+    /// When set (and configured on), hardware counters are read around every step and written to counters.csv,
+    /// one row per step. Unavailable counters are reported in the summary, never as an error.
+    /// </param>
+    public static RunSummary Run(ISimHarness sim, Scenario scenario, string outputDir, Action<string>? log = null, bool loadScene = true,
+        StepCounterRecorder? counters = null)
     {
         Directory.CreateDirectory(outputDir);
         var sw = Stopwatch.StartNew();
@@ -67,6 +81,9 @@ public static class ScenarioRunner
         int snapIndex = 0;
         StepResult last = default;
         int launchedSeen = player.Launched.Count;
+        var counterRows = new StringBuilder(CounterFormat.CsvHeader).Append('\n');
+        long counterRowsSeen = 0;
+        counters?.ClearHistory();
 
         void Sample()
         {
@@ -91,7 +108,18 @@ public static class ScenarioRunner
             double stopAt = snapIndex < snapTimes.Count ? snapTimes[snapIndex] : double.PositiveInfinity;
             if (sampleEvery > 0)
                 stopAt = Math.Min(stopAt, nextSample);
+            counters?.BeforeStep();
+            long stepStart = Stopwatch.GetTimestamp();
             last = player.StepOnce(stopAt);
+            if (counters != null)
+            {
+                counters.AfterStep(Stopwatch.GetElapsedTime(stepStart).TotalSeconds, sim.SimTime);
+                if (counters.Last is { } cs && cs.Index > counterRowsSeen)
+                {
+                    counterRows.Append(CounterFormat.CsvRow(cs)).Append('\n');
+                    counterRowsSeen = cs.Index;
+                }
+            }
             summary.OuterSteps++;
             summary.TotalSubSteps += Math.Max(last.SubSteps, 0);
             if (last.Status != StepStatus.Ok || last.AdvancedS <= 0 && !player.Finished && player.NextLaunchTime > sim.SimTime)
@@ -117,6 +145,22 @@ public static class ScenarioRunner
         summary.Files.Add("audit.csv");
 
         WriteEvents(sim, scenario, outputDir, summary, field);
+
+        if (counters is { Enabled: true })
+        {
+            var st = counters.Status();
+            summary.CountersEnabled = true;
+            summary.CountersAvailable = st.Available;
+            summary.CountersReason = st.Reason;
+            summary.CountersDescription = st.Available ? st.Description : null;
+            if (st.Available)
+            {
+                summary.CounterTotals = st.Totals;
+                File.WriteAllText(Path.Combine(outputDir, "counters.csv"), counterRows.ToString());
+                summary.Files.Add("counters.csv");
+            }
+            log?.Invoke(CounterFormat.Summary(st));
+        }
 
         summary.WallTimeS = sw.Elapsed.TotalSeconds;
         summary.FinalSimTimeS = sim.SimTime;

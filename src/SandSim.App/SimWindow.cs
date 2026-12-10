@@ -149,6 +149,7 @@ public sealed partial class SimWindow : SDL3Window
         DrawTimelinePanel();
         DrawAuditPanel();
         DrawComponentsPanel();
+        DrawPerformancePanel();
     }
 
     public override void HandleEvent(SDL.Event ev)
@@ -703,6 +704,8 @@ public sealed partial class SimWindow : SDL3Window
         ImGui.Text($"Sim time:  {_sim.SimTime:G8} s");
         ImGui.Text($"Wall time: {_wall.Elapsed.TotalSeconds - _wallAtLoad:F1} s since load");
         ImGui.Text($"Last step: {_sim.LastStep.SubSteps} sub-steps, min dt {_sim.LastStep.MinDtS:G4} s, {_sim.LastStepWallS * 1000:F0} ms wall");
+        if (_sim.Counters is { Available: true, Last: { } cs })
+            ImGui.TextDisabled($"  cache misses {CounterFormat.Count(cs.Counts.CacheMisses)} ({CounterFormat.Percent(cs.Counts.MissRate)} of refs), {CounterFormat.Number(cs.Counts.MissesPerKiloInstructions)} per 1k instr (Performance window)");
         ImGui.Text($"Grid: {_sim.Grid.Width} x {_sim.Grid.Height} cells @ {_sim.Grid.CellSizeM:G4} m");
         if (_sim.Status.Length > 0) ImGui.TextWrapped(_sim.Status);
         if (_status.Length > 0) ImGui.TextWrapped(_status);
