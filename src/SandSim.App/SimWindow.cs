@@ -52,6 +52,15 @@ public sealed partial class SimWindow : SDL3Window
 
     // View.
     private OverlayKind _overlay = OverlayKind.Material;
+    /// <summary>Game view gas colouring (View panel selector; the Animation window follows it when it uses the view's overlay).</summary>
+    private GasColourMode _gasColour = GasColourMode.Heat;
+    private static readonly string[] GasColourNames = { "heat (pressure ramp)", "material, brightness", "material, alpha" };
+    private static string GasColourLabel(GasColourMode m) => m switch
+    {
+        GasColourMode.Brightness => "material/brightness",
+        GasColourMode.Alpha => "material/alpha",
+        _ => "heat",
+    };
     private bool _autoRange;
     private bool _useLog;
     private double _rangeMin, _rangeMax;
@@ -73,6 +82,7 @@ public sealed partial class SimWindow : SDL3Window
     private float _timelinePlayAcc;
     private double _eventFrameStep = EventTimeline.DefaultEventFrameStepS;
     private float _approachCells = 2f;
+    private double _impactSpanMs = SandSim.Workbench.ImpactStepping.DefaultSpanS * 1e3;
     private bool _showProjectiles = true;
     private int _timelineBudget = EventTimeline.DefaultFrameBudget;
 
@@ -128,6 +138,7 @@ public sealed partial class SimWindow : SDL3Window
         _session.PlayToEndMaxSimS = _playToEndMax;
         _session.EventFrameStep = _eventFrameStep;
         _session.ApproachCellsPerFrame = _approachCells;
+        _session.ImpactFineSpanS = _impactSpanMs * 1e-3;
         _session.Timeline.FrameBudget = _timelineBudget;
         _session.Overlay = _overlay == OverlayKind.ChunkDebug ? OverlayKind.ChunkDebug : _overlay;
         _session.ViewFrame = _viewEventId > 0 ? (_viewEventId, _viewWhich) : null;
@@ -416,7 +427,7 @@ public sealed partial class SimWindow : SDL3Window
                 prev = _phaseTracker.Previous;
             }
         }
-        CompositeViews.Render(kind, g.Width, g.Height, mat, p, d, cur, prev, ViewMaterials, _framebuffer.Pixels);
+        CompositeViews.Render(kind, g.Width, g.Height, mat, p, d, cur, prev, ViewMaterials, _framebuffer.Pixels, _gasColour);
     }
 
     private Vector4 Dest => _viewport.LastDestRect;

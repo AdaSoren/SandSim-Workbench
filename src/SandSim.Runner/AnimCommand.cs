@@ -39,6 +39,7 @@ public static class AnimCommand
         public bool Gif;
         public double[] Stills = { 0.15, 0.4, 0.75 };
         public OverlayKind? Overlay;
+        public GasColourMode? Gas;            // Game view gas colouring (overrides the spec's render.gasColour)
         public string? Preset;            // "auto" (default), "mover", "constant"; overrides the spec file's preset
         public double? RefSpeedMs, StillSpeedMs, RampVideoS;
         public string? MoverSource;
@@ -128,6 +129,7 @@ public static class AnimCommand
             spec.Output.Gif = o.Gif;
             if (o.Overlay is OverlayKind ov) spec.Render.Overlay = ov;
         }
+        if (o.Gas is GasColourMode gm) spec.Render.GasColour = gm;
         spec.Model = entry.DisplayName + (entry.SourceLabel != null ? $" [{entry.SourceLabel}]" : "");
         spec.Scene = snap.CurrentSceneId;
         spec.Output.Folder = o.Out;

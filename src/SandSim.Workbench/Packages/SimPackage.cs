@@ -21,6 +21,12 @@ public sealed class PackageSettings
     public double EventFrameStepS { get; set; }
     /// <summary>Projectile approach cap, cells per frame (0 = off).</summary>
     public double ApproachCellsPerFrame { get; set; }
+    /// <summary>Fine steps kept for this long after a projectile's impact, s (0 = off: the pre-10-Dec behaviour). Absent in older packages.</summary>
+    public double? ImpactFineSpanS { get; set; }
+    /// <summary>Step growth per step when easing back to the event frame step after the impact span.</summary>
+    public double? ImpactEaseFactor { get; set; }
+    /// <summary>Set if the impact span was shortened to fit the timeline budget.</summary>
+    public string? ImpactNote { get; set; }
     public double PlayToEndMaxSimS { get; set; }
     public bool AdaptiveStep { get; set; }
     public double AdaptiveFineStepS { get; set; }
@@ -89,6 +95,17 @@ public sealed class SimPackage
     /// <summary>The scene exactly as loaded (SceneSpec or WorkbenchScene JSON), null for a model-native scene.</summary>
     public string? SceneJson { get; init; }
     public string? ScenarioJson { get; init; }
+    /// <summary>The outer steps as taken (steps.csv: sim_s, dt_s, substeps, min_dt_s, wall_s, events), or null.</summary>
+    public string? StepsCsv { get; init; }
+
+    /// <summary>A session's step log as CSV.</summary>
+    public static string StepLogCsv(IEnumerable<SimSession.StepLogEntry> log)
+    {
+        var sb = new StringBuilder("sim_s,dt_s,substeps,min_dt_s,wall_s,events\n");
+        foreach (var e in log)
+            sb.Append(FormattableString.Invariant($"{e.SimTimeS:R},{e.DtS:R},{e.SubSteps},{e.MinDtS:R},{e.WallS:G4},{e.Events}\n"));
+        return sb.ToString();
+    }
     /// <summary>Files to store under animation/ when saving: (name in the package, path on disk).</summary>
     public IReadOnlyList<(string Name, string Path)> AttachmentFiles { get; init; } = Array.Empty<(string, string)>();
 
@@ -133,6 +150,9 @@ public sealed class SimPackage
             StepDtS = stepDtS ?? s.StepDt,
             EventFrameStepS = s.EventFrameStep,
             ApproachCellsPerFrame = s.ApproachCellsPerFrame,
+            ImpactFineSpanS = s.ImpactFineSpanS,
+            ImpactEaseFactor = s.ImpactEaseFactor,
+            ImpactNote = s.ImpactNote,
             PlayToEndMaxSimS = s.PlayToEndMaxSimS,
             AdaptiveStep = adaptive.Enabled,
             AdaptiveFineStepS = adaptive.FineStepS,
@@ -173,6 +193,7 @@ public sealed class SimPackage
             Animation = animation?.Clone(),
             SceneJson = sceneJson,
             ScenarioJson = s.ScenarioJson,
+            StepsCsv = StepLogCsv(s.StepLog),
             AttachmentFiles = (attachments ?? Array.Empty<(string, string)>()).Where(a => File.Exists(a.Path)).ToArray(),
         };
     }
@@ -232,6 +253,7 @@ public sealed class SimPackage
             WriteText(zip, "tracks.json", JsonSerializer.Serialize(Tracks.Select(TrackRecord.From).ToList(), Json), level);
             if (SceneJson != null) WriteText(zip, "scene.json", SceneJson, level);
             if (ScenarioJson != null) WriteText(zip, "scenario.json", ScenarioJson, level);
+            if (StepsCsv != null) WriteText(zip, "steps.csv", StepsCsv, level);
             if (Animation != null) WriteText(zip, "animation/animation.json", Animation.ToJson(), level);
             foreach (var (name, file) in AttachmentFiles)
             {
@@ -326,6 +348,7 @@ public sealed class SimPackage
         sb.AppendLine("  manifest.json        format, versions, model, scene, settings, launches");
         sb.AppendLine("  scene.json           the scene as loaded (official SceneSpec or workbench scene), if not model-native");
         sb.AppendLine("  scenario.json        the scenario, if one was loaded");
+        sb.AppendLine("  steps.csv            every outer step taken: sim time, dt, the model's sub-steps and smallest dt, event states");
         sb.AppendLine("  materials.json       material ids, names, colours");
         sb.AppendLine("  tracks.json          workbench projectile predictions");
         sb.AppendLine("  frames/index.json    per frame: sim time, kind (step / harness first / last), event statuses, rects, bodies, health");
@@ -382,6 +405,7 @@ public sealed class SimPackage
             Animation = animJson != null ? AnimationSpec.FromJson(animJson) : null,
             SceneJson = ReadText(zip, "scene.json"),
             ScenarioJson = ReadText(zip, "scenario.json"),
+            StepsCsv = ReadText(zip, "steps.csv"),
         };
     }
 

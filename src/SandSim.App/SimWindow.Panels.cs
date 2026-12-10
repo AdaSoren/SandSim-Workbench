@@ -75,6 +75,15 @@ public sealed partial class SimWindow
         var info = _sim.DescribeOverlay(_overlay);
         if (_overlay is OverlayKind.Game or OverlayKind.Phase)
         {
+            if (_overlay == OverlayKind.Game)
+            {
+                int gm = (int)_gasColour;
+                ImGui.SetNextItemWidth(170);
+                if (ImGui.Combo("Gas colour", ref gm, GasColourNames, GasColourNames.Length)) _gasColour = (GasColourMode)gm;
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("Heat: the Pressure view's ramp (material ignored).\nBrightness: the gas material's hue, darker for thin gas, full brightness at high pressure.\nAlpha: the gas material's hue at full brightness, more see-through for thin gas.\nThe gas material is the dominant species in the cell (the model's Material overlay); no per-species fractions are exposed.\nOver the near-black background, brightness and alpha come out almost the same.");
+                ImGui.Separator();
+            }
             ImGui.Text("Materials");
             var phases = ViewPhases;
             foreach (var m in ViewMaterials)
@@ -86,7 +95,14 @@ public sealed partial class SimWindow
             }
             ImGui.Separator();
             if (_overlay == OverlayKind.Game)
-                ImGui.TextWrapped("Game view: solids in material colours, liquids a little lighter, gas as pressure-view shading over the background (empty cells with gas above 1 Pa).");
+            {
+                ImGui.TextWrapped(_gasColour switch
+                {
+                    GasColourMode.Brightness => "Game view: solids in material colours, liquids a little lighter, gas in its material's hue with brightness following pressure (density where there is no pressure).",
+                    GasColourMode.Alpha => "Game view: solids in material colours, liquids a little lighter, gas in its material's hue at full brightness, opacity over the background following pressure (density where there is no pressure).",
+                    _ => "Game view: solids in material colours, liquids a little lighter, gas as pressure-view shading over the background (empty cells with gas above 1 Pa).",
+                });
+            }
             else
             {
                 ImGui.TextWrapped("Phase view: solids at full material colour, liquids tinted blue, gas as faint dots. Magenta marks cells whose phase changed since the previous step (bright on the edge of a changed region).");
@@ -515,7 +531,15 @@ public sealed partial class SimWindow
             ImGui.SetTooltip("While an event is active, Play and Play to end of event step by at most this much sim time (default 1 ms) so the timeline can record in-between frames.");
         ImGui.SliderFloat("Approach cells / frame", ref _approachCells, 0f, 10f, "%.1f");
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("While a launched projectile is predicted in flight (and briefly after contact), cap the step so it moves at most this many cells per frame. 0 = off.");
+            ImGui.SetTooltip("While a launched projectile is predicted in flight (and through its impact), cap the step so it moves at most this many cells per frame. 0 = off.");
+        ImGui.SetNextItemWidth(90);
+        ImGui.InputDouble("Impact fine span (ms)", ref _impactSpanMs, 0, 0, "%.3g");
+        if (_impactSpanMs < 0) _impactSpanMs = 0;
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Keep the fine approach step for this long after a projectile hits (the impact, the vapour and debris spreading),\n" +
+                             "then ease back to the event frame step (each step 1.5x the last). 0 = the old behaviour: 8 fine steps past contact, then the event frame step.\n" +
+                             "Shortened automatically if the frame or memory budget can't hold it (a note appears below).");
+        if (_session.ImpactNote is { } note) ImGui.TextColored(new Vector4(1f, 0.75f, 0.3f, 1f), note);
         ImGui.SliderInt("Frame budget", ref _timelineBudget, 20, 4000, "%d frames");
         if (_timelineBudget < 4) _timelineBudget = 4;
         tl.FrameBudget = _timelineBudget;

@@ -40,6 +40,9 @@ public static class PackCommand
         public string? PngDir;         // write PNGs of the recording (live/) and of the reloaded package (loaded/), and compare them
         public OverlayKind[] Overlays = DefaultOverlays;
         public int Scale = 2;
+        public double? ImpactSpanS;    // null = session default (0.25 ms); 0 = off (old stepping)
+        public double? ImpactEase;
+        public double? ApproachCells;
     }
 
     public static int Make(ModelCatalog catalog, IReadOnlyList<WorkbenchScene> neutral, MakeOptions o, TextWriter log)
@@ -68,6 +71,10 @@ public static class PackCommand
         if (o.MemoryMb > 0) s.Timeline.MemoryBudgetBytes = (long)o.MemoryMb * 1024 * 1024;
         if (o.FineStepS is double fine && o.FineSpanS is double span) s.AdaptiveStep = new AdaptiveFrameStep(true, fine, span);
         s.RecordAfterEventsS = o.AfterS;
+        if (o.ImpactSpanS is double isp) s.ImpactFineSpanS = isp;
+        if (o.ImpactEase is double ie) s.ImpactEaseFactor = ie;
+        if (o.ApproachCells is double ac) s.ApproachCellsPerFrame = ac;
+        log.WriteLine(FormattableString.Invariant($"stepping: approach {s.ApproachCellsPerFrame:G3} cells/frame, impact fine span {s.ImpactFineSpanS * 1e3:G4} ms{(s.ImpactFineSpanS > 0 ? $", ease x{s.ImpactEaseFactor:G3} per step" : " (off: original stepping)")}, event frame step {s.EventFrameStep * 1e3:G4} ms"));
 
         foreach (var ev in events)
         {
@@ -77,6 +84,8 @@ public static class PackCommand
             log.WriteLine($"launch {ev.Kind} '{ev.Name}' at t = {s.Snapshot.SimTime:G6} s: ok={launch.Ok} id={launch.Id} {launch.Error}");
             if (!launch.Ok) return 2;
         }
+        foreach (var tr in s.Tracks)
+            log.WriteLine(FormattableString.Invariant($"track #{tr.EventId}: start ({tr.StartXM:G5}, {tr.StartYM:G5}) m, v ({tr.VxMs:G5}, {tr.VyMs:G5}) m/s, predicted contact after {tr.ContactAfterS * 1e6:G5} us, exit after {tr.ExitAfterS * 1e6:G5} us, approach cap {tr.StepCap(tr.LaunchTimeS, s.ApproachCellsPerFrame) * 1e6:G4} us"));
         var play = s.PlayToEndOfEvent(o.MaxSimS);
         while (!play.IsCompleted)
         {
@@ -93,6 +102,20 @@ public static class PackCommand
         snap = AnimCommand.Fresh(s);
         var frames = s.Timeline.Published;
         log.WriteLine($"play-to-end: {r.Outcome} after {r.SimElapsedS:G4} s sim, {r.WallS:F1} s wall; {frames.Length} frames ({s.Timeline.Decimations} decimations)");
+        if (s.ImpactNote != null) log.WriteLine("budget: " + s.ImpactNote);
+        foreach (var tr in s.Tracks)
+            if (s.ImpactSpanUsed(tr.EventId) is double used) log.WriteLine(FormattableString.Invariant($"event {tr.EventId}: impact at {tr.ImpactTimeS() * 1e6:G5} us (predicted), fine span used {used * 1e3:G4} ms"));
+        var steps = s.StepLog;
+        log.WriteLine($"outer steps: {steps.Length}");
+        log.WriteLine("  #     start (us)      dt (us)   substeps  min dt (us)  wall (s)  events");
+        for (int i = 0; i < steps.Length; i++)
+        {
+            var st = steps[i];
+            log.WriteLine(FormattableString.Invariant($"  {i,-4} {st.SimTimeS * 1e6,12:F3} {st.DtS * 1e6,12:F3} {st.SubSteps,9} {st.MinDtS * 1e6,12:G4} {st.WallS,8:F2}  {st.Events}"));
+        }
+        string stepsCsv = Path.ChangeExtension(Path.GetFullPath(o.Out), null) + "-steps.csv";
+        File.WriteAllText(stepsCsv, SimPackage.StepLogCsv(steps));
+        log.WriteLine("step log: " + stepsCsv);
         if (frames.Length == 0) return 3;
 
         AnimationSpec? anim = null;
@@ -144,7 +167,7 @@ public static class PackCommand
         log.WriteLine($"format {m.Format}, saved {m.SavedUtc:yyyy-MM-dd HH:mm:ss} UTC, workbench {m.WorkbenchCommit ?? "?"}{(m.WorkbenchDirty == true ? " (dirty)" : "")}");
         log.WriteLine($"model {m.ModelDisplayName ?? m.Model} ({m.Model}) commit {m.ModelCommit ?? "?"} {m.ModelSource}; scene {m.SceneKey} ({m.SceneId}, {m.SceneSource}){(m.SceneFile != null ? ", scene.json stored" + (m.SceneNote != null ? " (" + m.SceneNote + ")" : "") : ", no scene file")}");
         var st = m.Settings;
-        log.WriteLine(FormattableString.Invariant($"settings: step dt {st.StepDtS:G4} s, event frame step {st.EventFrameStepS:G4} s, approach {st.ApproachCellsPerFrame:G4} cells/frame, adaptive {(st.AdaptiveStep ? $"{st.AdaptiveFineStepS:G3} s for {st.AdaptiveFineSpanS:G3} s" : "off")}, after {st.RecordAfterEventsS:G3} s, budget {st.FrameBudget} frames / {st.MemoryBudgetBytes / (1024 * 1024)} MB, decimations {st.Decimations}"));
+        log.WriteLine(FormattableString.Invariant($"settings: step dt {st.StepDtS:G4} s, event frame step {st.EventFrameStepS:G4} s, approach {st.ApproachCellsPerFrame:G4} cells/frame, impact fine span {(st.ImpactFineSpanS is double ifs ? $"{ifs * 1e3:G4} ms" : "n/a")}, adaptive {(st.AdaptiveStep ? $"{st.AdaptiveFineStepS:G3} s for {st.AdaptiveFineSpanS:G3} s" : "off")}, after {st.RecordAfterEventsS:G3} s, budget {st.FrameBudget} frames / {st.MemoryBudgetBytes / (1024 * 1024)} MB, decimations {st.Decimations}"));
         foreach (var l in m.Launches) log.WriteLine($"launch: event {l.EventId} {l.Kind} '{l.Name}' at t = {l.SimTimeS:G6} s");
         log.WriteLine($"{m.FrameCount} frames, grid {m.Grid.Width}x{m.Grid.Height}, overlays {string.Join(", ", m.Overlays)}; animation {(m.HasAnimation ? "yes" : "no")}{(m.Attachments.Count > 0 ? "; " + string.Join(", ", m.Attachments) : "")}");
         for (int i = 0; i < frames.Count; i++)
@@ -173,9 +196,47 @@ public static class PackCommand
         return set.Where(i => i >= 0 && i < n).ToArray();
     }
 
+    /// <summary>Phase table for a package's materials (materials.json of the recorded model when it is installed, else guessed from names).</summary>
+    public static MaterialPhaseTable PhasesFor(SimPackage pkg, ModelCatalog? catalog) =>
+        MaterialPhaseTable.For(pkg.Manifest.Model is { } m ? catalog?.Find(m) : null, pkg.Materials);
+
+    /// <summary>
+    /// Colour one frame's overlay into <paramref name="rgba"/> (grid width × height × 4). Game / Phase are built from
+    /// Material + Pressure (or Density) + Temperature like the app does; Phase has no previous frame here, so nothing is
+    /// highlighted. False when the frame lacks the data.
+    /// </summary>
+    public static bool RenderFrame(TimelineFrame f, OverlayKind kind, IReadOnlyList<MaterialInfo> materials, MaterialPhaseTable? phases,
+        GasColourMode gas, byte[] rgba)
+    {
+        var g = f.Grid;
+        if (CompositeViews.IsComposite(kind))
+        {
+            if (phases == null || !f.TryOverlay(OverlayKind.Material, out var mat) || mat.Length < g.CellCount) return false;
+            var ov = f.Snapshot.Overlays;
+            ov.TryGetValue(OverlayKind.Pressure, out var p);
+            ov.TryGetValue(OverlayKind.Density, out var d);
+            ov.TryGetValue(OverlayKind.Temperature, out var tmp);
+            var dd = p == null ? d : null;
+            var cur = new CellPhase[g.CellCount];
+            CompositeViews.ComputePhases(phases, mat, p ?? ReadOnlySpan<float>.Empty, dd ?? ReadOnlySpan<float>.Empty, cur, tmp ?? ReadOnlySpan<float>.Empty);
+            CompositeViews.Render(kind, g.Width, g.Height, mat, p ?? ReadOnlySpan<float>.Empty, dd ?? ReadOnlySpan<float>.Empty, cur,
+                ReadOnlySpan<CellPhase>.Empty, materials, rgba, gas);
+            return true;
+        }
+        if (!f.TryOverlay(kind, out var data)) return false;
+        var (mn, mx, lg) = OverlayColorizer.DefaultRange(kind);
+        OverlayColorizer.Render(kind, data, materials, mn, mx, lg, rgba);
+        return true;
+    }
+
+    /// <summary>Folder / label name for an overlay, with the gas mode for the Game view (game, game-alpha, ...).</summary>
+    public static string ViewName(OverlayKind kind, GasColourMode gas) =>
+        kind == OverlayKind.Game && gas != GasColourMode.Heat ? "game-" + gas.ToString().ToLowerInvariant() : kind.ToString().ToLowerInvariant();
+
     /// <summary>One PNG per frame per overlay: DIR/&lt;overlay&gt;/f00012.png (+ frames.csv). Frames without the overlay are skipped.</summary>
     public static int ExportFrames(IReadOnlyList<TimelineFrame> frames, IReadOnlyList<MaterialInfo> materials, string outDir,
-        IReadOnlyList<OverlayKind> overlays, int[]? which, int scale, TextWriter log)
+        IReadOnlyList<OverlayKind> overlays, int[]? which, int scale, TextWriter log, MaterialPhaseTable? phases = null,
+        GasColourMode gas = GasColourMode.Heat)
     {
         Directory.CreateDirectory(outDir);
         which ??= Enumerable.Range(0, frames.Count).ToArray();
@@ -189,10 +250,8 @@ public static class PackCommand
             var rgba = new byte[g.CellCount * 4];
             foreach (var kind in overlays)
             {
-                if (!f.TryOverlay(kind, out var data)) continue;
-                var (mn, mx, lg) = OverlayColorizer.DefaultRange(kind);
-                OverlayColorizer.Render(kind, data, materials, mn, mx, lg, rgba);
-                string dir = Path.Combine(outDir, kind.ToString().ToLowerInvariant());
+                if (!RenderFrame(f, kind, materials, phases, gas, rgba)) continue;
+                string dir = Path.Combine(outDir, ViewName(kind, gas));
                 Directory.CreateDirectory(dir);
                 PngWriter.Write(Path.Combine(dir, $"f{i:00000}.png"), OverlayColorizer.Upscale(rgba, g.Width, g.Height, scale), g.Width * Math.Max(1, scale), g.Height * Math.Max(1, scale));
                 written++;
@@ -202,6 +261,89 @@ public static class PackCommand
         log.WriteLine($"wrote {written} PNGs for {which.Length} frames to {Path.GetFullPath(outDir)}");
         return written;
     }
+
+    /// <summary>
+    /// Contact sheet: one row per package, one column per sim time; each cell is the latest frame at or before that
+    /// time (so a coarse recording visibly repeats a frame), cropped to a world-space box and labelled.
+    /// </summary>
+    public static int Sheet(IReadOnlyList<(string Label, string Path)> packages, double[] timesS, OverlayKind overlay,
+        (double X0, double Y0, double X1, double Y1)? cropM, int cellPx, string outPath, TextWriter log,
+        IReadOnlyList<GasColourMode>? gasModes = null, ModelCatalog? catalog = null)
+    {
+        // One row per package, or per package × gas mode for the Game view with several modes.
+        var modes = overlay == OverlayKind.Game && gasModes is { Count: > 0 } ? gasModes : new[] { gasModes is { Count: > 0 } ? gasModes[0] : GasColourMode.Heat };
+        var loaded = packages.Select(p => (p.Label, Pkg: SimPackage.Load(p.Path))).ToList();
+        var pkgs = loaded.SelectMany(p => modes.Select(m => (Label: modes.Count > 1 || m != GasColourMode.Heat ? $"{p.Label} / gas {GasLabel(m)}" : p.Label,
+            p.Pkg, Gas: m, Phases: PhasesFor(p.Pkg, catalog)))).ToList();
+        if (pkgs.Count == 0 || timesS.Length == 0) throw new ArgumentException("pack sheet needs --pkg and --times");
+        var g0 = pkgs[0].Pkg.Grid;
+        var (x0, y0, x1, y1) = cropM ?? (g0.OriginXM, g0.OriginYM, g0.OriginXM + g0.WidthM, g0.OriginYM + g0.HeightM);
+        double aspect = (y1 - y0) / (x1 - x0);
+        int cw = cellPx, ch = Math.Max(8, (int)Math.Round(cellPx * aspect));
+        const int pad = 6, labelH = 22, headH = 30;
+        int rowLabelW = Math.Max(150, pkgs.Max(p => p.Label.Length) * 7 + 2 * pad);
+        int w = rowLabelW + timesS.Length * (cw + pad) + pad, h = headH + pkgs.Count * (ch + labelH + pad) + pad;
+        var canvas = new Canvas(w, h);
+        canvas.Clear(new Rgb(18, 18, 24));
+        canvas.Text(pad, 8, $"{overlay}   crop x {x0:0.##}..{x1:0.##} m, y {y0:0.##}..{y1:0.##} m   (each cell: latest recorded frame at or before the column time)", 1, Rgb.White);
+        for (int r = 0; r < pkgs.Count; r++)
+        {
+            var (label, pkg, gas, phases) = pkgs[r];
+            int top = headH + r * (ch + labelH + pad);
+            canvas.Text(pad, top + ch / 2 - 4, label, 1, Rgb.White);
+            canvas.Text(pad, top + ch / 2 + 8, $"{pkg.Frames.Count} frames", 1, new Rgb(170, 170, 190));
+            var steps = Enumerable.Range(0, pkg.Frames.Count).Where(i => pkg.Frames[i].Kind == TimelineFrameKind.Step).ToArray();
+            byte[] rgba = Array.Empty<byte>();
+            int prevFrame = -1;
+            for (int c = 0; c < timesS.Length; c++)
+            {
+                int left = rowLabelW + c * (cw + pad);
+                int fi = steps.LastOrDefault(i => pkg.Frames[i].SimTime <= timesS[c] + 1e-12, -1);
+                if (fi < 0) { canvas.Text(left, top + ch / 2, "(none)", 1, Rgb.White); continue; }
+                var f = pkg.Frames[fi];
+                var g = f.Grid;
+                if (rgba.Length != g.CellCount * 4) rgba = new byte[g.CellCount * 4];
+                if (!RenderFrame(f, overlay, pkg.Materials, phases, gas, rgba)) { canvas.Text(left, top + ch / 2, "(no overlay)", 1, Rgb.White); continue; }
+                for (int py = 0; py < ch; py++)
+                {
+                    double wy = y1 - (py + 0.5) / ch * (y1 - y0);
+                    for (int px = 0; px < cw; px++)
+                    {
+                        double wx = x0 + (px + 0.5) / cw * (x1 - x0);
+                        var (fx, fy) = g.WorldToCell(wx, wy);
+                        int ix = (int)Math.Floor(fx), iy = (int)Math.Floor(fy);
+                        if ((uint)ix >= (uint)g.Width || (uint)iy >= (uint)g.Height) continue;
+                        int o = (iy * g.Width + ix) * 4;
+                        canvas.Set(left + px, top + py, new Rgb(rgba[o], rgba[o + 1], rgba[o + 2]));
+                    }
+                }
+                bool repeat = fi == prevFrame;
+                if (repeat) canvas.StrokeRect(left + 0.5, top + 0.5, left + cw - 0.5, top + ch - 0.5, new Rgb(255, 80, 80), 1, 2);
+                prevFrame = fi;
+                canvas.Text(left, top + ch + 4, FormattableString.Invariant($"{(c == 0 || r == 0 ? "" : "")}f{fi} t={f.SimTime * 1e6:0.#}us{(repeat ? " (same)" : "")}"), 1, repeat ? new Rgb(255, 120, 120) : Rgb.White);
+            }
+        }
+        for (int c = 0; c < timesS.Length; c++)
+            canvas.Text(rowLabelW + c * (cw + pad), headH - 12, FormattableString.Invariant($"<= {timesS[c] * 1e6:0.#} us"), 1, new Rgb(255, 210, 120));
+        string? dir = Path.GetDirectoryName(Path.GetFullPath(outPath));
+        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+        PngEncoder.Write(outPath, canvas.Pixels, w, h, System.IO.Compression.CompressionLevel.Optimal);
+        log.WriteLine($"wrote {Path.GetFullPath(outPath)} ({w}x{h}, {pkgs.Count} rows x {timesS.Length} columns)");
+        return 0;
+    }
+
+    public static string GasLabel(GasColourMode m) => m switch
+    {
+        GasColourMode.Brightness => "material/brightness",
+        GasColourMode.Alpha => "material/alpha",
+        _ => "heat (pressure)",
+    };
+
+    /// <summary>Comma list of gas colour modes (heat, brightness, alpha); empty / null = none.</summary>
+    public static List<GasColourMode> ParseGasModes(string? s) =>
+        (s ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(x => Enum.TryParse<GasColourMode>(x, true, out var m) ? m : throw new ArgumentException($"unknown gas colour '{x}' (heat|brightness|alpha)"))
+            .ToList();
 
     private static (int Same, List<string> Differ) CompareDirs(string a, string b)
     {

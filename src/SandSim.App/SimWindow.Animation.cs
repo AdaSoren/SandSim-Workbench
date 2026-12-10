@@ -76,10 +76,14 @@ public sealed partial class SimWindow
     {
         var frames = TimelineFrames;
         var viewOverlay = _overlay == OverlayKind.ChunkDebug ? OverlayKind.Material : _overlay;
-        if (_animOverlayFromView && _anim.Render.Overlay != viewOverlay) _animDirty = true;
+        if (_animOverlayFromView && (_anim.Render.Overlay != viewOverlay || _anim.Render.GasColour != _gasColour)) _animDirty = true;
         if (!_animDirty && ReferenceEquals(frames, _animClipFrames) && _animClip != null) return;
         _anim.Normalise();
-        if (_animOverlayFromView) _anim.Render.Overlay = viewOverlay;
+        if (_animOverlayFromView)
+        {
+            _anim.Render.Overlay = viewOverlay;
+            _anim.Render.GasColour = _gasColour;
+        }
         if (_pkg != null)
         {
             var pm = _pkg.Manifest;
@@ -675,8 +679,14 @@ public sealed partial class SimWindow
             int idx = Math.Max(0, Array.IndexOf(kinds, r.Overlay));
             ImGui.SetNextItemWidth(160);
             if (ImGui.Combo("Overlay", ref idx, names, names.Length)) { r.Overlay = kinds[idx]; MarkAnim(); }
+            if (r.Overlay == OverlayKind.Game)
+            {
+                int gm = (int)r.GasColour;
+                ImGui.SetNextItemWidth(160);
+                if (ImGui.Combo("Gas colour##anim", ref gm, GasColourNames, GasColourNames.Length)) { r.GasColour = (GasColourMode)gm; MarkAnim(); }
+            }
         }
-        else ImGui.TextDisabled($"Overlay: {r.Overlay} (from the View panel)");
+        else ImGui.TextDisabled($"Overlay: {r.Overlay}{(r.Overlay == OverlayKind.Game ? ", gas " + GasColourLabel(r.GasColour) : "")} (from the View panel)");
         int interp = (int)r.Interpolation;
         ImGui.SetNextItemWidth(160);
         if (ImGui.Combo("Between recorded frames", ref interp, new[] { "hold", "blend", "nearest" }, 3)) { r.Interpolation = (FrameInterpolation)interp; MarkAnim(); }

@@ -499,8 +499,9 @@ public sealed class SimSession : IDisposable
     private double EventAwareDt(double dt, ISimHarness sim)
     {
         if (!HasActiveEvent(sim.Events)) return dt;
-        dt = Math.Min(dt, EventStepCap(sim.Events, sim.SimTime));
-        if (ApproachCellsPerFrame > 0 && ApproachCap(sim.SimTime) is double cap) dt = Math.Min(dt, cap);
+        double eventCap = EventStepCap(sim.Events, sim.SimTime);
+        dt = Math.Min(dt, eventCap);
+        if (ApproachCellsPerFrame > 0 && ApproachCap(sim.SimTime, double.IsFinite(eventCap) ? eventCap : EventFrameStep) is double cap) dt = Math.Min(dt, cap);
         return dt;
     }
 
@@ -562,9 +563,99 @@ public sealed class SimSession : IDisposable
     /// <summary>Per-event frame step if one is set.</summary>
     public double? GetEventFrameStep(int eventId) => _eventSteps.TryGetValue(eventId, out double s) ? s : null;
 
-    private double? ApproachCap(double simTime)
+    private double _impactSpanS = ImpactStepping.DefaultSpanS, _impactEase = ImpactStepping.DefaultEaseFactor;
+    private readonly Dictionary<int, double> _observedImpact = new();   // event id -> sim time it was first seen past Pending
+    private readonly Dictionary<int, double> _impactSpanUsed = new();   // event id -> fine span actually used (budget-clamped)
+    private readonly List<StepLogEntry> _stepLog = new();
+    private volatile string? _impactNote;
+
+    /// <summary>
+    /// Fine steps after a projectile's impact: keep the approach-sized step (<see cref="ApproachCellsPerFrame"/>) for
+    /// this much sim time from contact, then ease back to the event frame step (each step <see cref="ImpactEaseFactor"/>
+    /// times the last). 0 = the original behaviour (8 fine steps past predicted contact, then the event frame step).
+    /// Default 0.25 ms. Shortened at contact if the timeline's frame or memory budget can't hold it.
+    /// </summary>
+    public double ImpactFineSpanS { get => Volatile.Read(ref _impactSpanS); set => Volatile.Write(ref _impactSpanS, Math.Max(0, value)); }
+
+    /// <summary>Growth factor per step while easing from the fine step back to the event frame step (default 1.5; ≤ 1 = jump straight back).</summary>
+    public double ImpactEaseFactor { get => Volatile.Read(ref _impactEase); set => Volatile.Write(ref _impactEase, value); }
+
+    /// <summary>Set when a fine impact span was shortened to fit the timeline budget (what and why), else null.</summary>
+    public string? ImpactNote => _impactNote;
+
+    /// <summary>One outer step as taken: start time, dt, the model's sub-steps and smallest internal dt, wall time, event states after.</summary>
+    public readonly record struct StepLogEntry(double SimTimeS, double DtS, int SubSteps, double MinDtS, double WallS, string Events);
+
+    /// <summary>Outer steps since the last scene load (at most 20 000).</summary>
+    public StepLogEntry[] StepLog { get { lock (_stepLog) return _stepLog.ToArray(); } }
+
+    /// <summary>The fine span used for an event's impact (after any budget clamp), once its impact has been reached.</summary>
+    public double? ImpactSpanUsed(int eventId) { lock (_tracks) return _impactSpanUsed.TryGetValue(eventId, out double s) ? s : null; }
+
+    private double? ApproachCap(double simTime, double maxStepS)
     {
-        lock (_tracks) return ProjectileTrack.StepCap(_tracks, simTime, ApproachCellsPerFrame);
+        double span = ImpactFineSpanS, cells = ApproachCellsPerFrame;
+        lock (_tracks)
+        {
+            double? best = null;
+            foreach (var t in _tracks)
+            {
+                double? observed = _observedImpact.TryGetValue(t.EventId, out double o) ? o : null;
+                double s = span;
+                if (span > 0 && t.FineStep(cells) is double fine && simTime >= t.ImpactTimeS(observed) - 1e-15)
+                {
+                    if (!_impactSpanUsed.TryGetValue(t.EventId, out s))
+                    {
+                        s = BudgetedSpan(t.EventId, span, fine, maxStepS);
+                        _impactSpanUsed[t.EventId] = s;
+                    }
+                }
+                var p = new ImpactStepping(cells, s, ImpactEaseFactor, maxStepS);
+                if (t.StepCap(simTime, p, observed) is double c) best = best is double b ? Math.Min(b, c) : c;
+            }
+            return best;
+        }
+    }
+
+    /// <summary>
+    /// The fine span the timeline can afford at the moment of impact: frames left under the frame and memory budgets
+    /// (at the size of the last frame), less the easing steps and a quarter of the budget kept for the rest of the
+    /// event. Never fewer than 8 fine steps (the original margin).
+    /// </summary>
+    private double BudgetedSpan(int eventId, double span, double fine, double maxStepS)
+    {
+        var tl = _timeline;
+        var pub = tl.Published;
+        long perFrame = pub.Length > 0 ? Math.Max(1, pub[^1].Bytes) : 0;
+        int limit = perFrame > 0 ? (int)Math.Min(tl.FrameBudget, tl.MemoryBudgetBytes / perFrame) : tl.FrameBudget;
+        double ease = ImpactEaseFactor;
+        int easing = ease > 1 && maxStepS > fine ? (int)Math.Ceiling(Math.Log(maxStepS / fine) / Math.Log(ease)) : 0;
+        int free = limit - tl.Count - easing - limit / 4;
+        int wanted = (int)Math.Ceiling(span / fine);
+        if (wanted <= free) { _impactNote = null; return span; }
+        int allowed = Math.Max(8, free);
+        _impactNote = $"Event {eventId}: impact fine span cut from {span * 1e3:G3} ms ({wanted} frames) to {allowed * fine * 1e3:G3} ms ({allowed} frames) to stay within the timeline budget " +
+                      $"({limit} frames of {perFrame / (1024.0 * 1024.0):0.0} MB). Raise the frame budget or memory cap for more.";
+        return allowed * fine;
+    }
+
+    /// <summary>Step log, and the first time each event is seen past Pending (the impact, if contact wasn't predicted).</summary>
+    private void NoteStep(ISimHarness sim, double dt)
+    {
+        var events = sim.Events;
+        if (_lastStep.AdvancedS > 0) dt = _lastStep.AdvancedS;
+        double start = sim.SimTime - dt;
+        var sb = new System.Text.StringBuilder();
+        lock (_tracks)
+            foreach (var e in events)
+            {
+                if (sb.Length > 0) sb.Append(' ');
+                sb.Append(e.Id).Append(':').Append(e.State);
+                if (e.State != EventState.Pending && !_observedImpact.ContainsKey(e.Id)) _observedImpact[e.Id] = Math.Max(0, start);
+            }
+        lock (_stepLog)
+            if (_stepLog.Count < 20000)
+                _stepLog.Add(new StepLogEntry(start, dt, _lastStep.SubSteps, _lastStep.MinDtS, _lastStepWall, sb.ToString()));
     }
 
     private bool DoStep(double dt)
@@ -576,6 +667,7 @@ public sealed class SimSession : IDisposable
         _lastStep = _scenario != null && !_scenario.Finished ? _scenario.StepOnce(sim.SimTime + dt) : sim.Step(dt);
         _lastStepWall = Stopwatch.GetElapsedTime(t0).TotalSeconds;
         RecordAudit();
+        NoteStep(sim, dt);
         bool after = HasActiveEvent(sim.Events);
         double tail = RecordAfterEventsS;
         if (before && !after) { _recordTailUntil = tail > 0 ? sim.SimTime + tail : double.NegativeInfinity; _lastTailCapture = sim.SimTime; }
@@ -682,7 +774,9 @@ public sealed class SimSession : IDisposable
         _frameCacheKey = null;
         lock (_auditLock) _auditLog.Clear();
         _timeline.Clear();
-        lock (_tracks) _tracks.Clear();
+        lock (_tracks) { _tracks.Clear(); _observedImpact.Clear(); _impactSpanUsed.Clear(); }
+        lock (_stepLog) _stepLog.Clear();
+        _impactNote = null;
         lock (_launched) { _launched.Clear(); _launchLog.Clear(); }
         _scenarioJson = null;
         _eventSteps.Clear(); // event ids start again in a fresh scene

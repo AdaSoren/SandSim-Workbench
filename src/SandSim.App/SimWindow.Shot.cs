@@ -40,6 +40,9 @@ public sealed partial class SimWindow
     public string? ShotPackage { get => _shotPackage; set { _shotPackage = value; if (value != null) _shotScript = "package"; } }
     /// <summary>--shot-frame: package frame to show (default the last).</summary>
     public int? ShotFrame { get => _shotPkgFrame; set => _shotPkgFrame = value; }
+    /// <summary>--shot-gas: with --shot-package, switch the main view to Game with this gas colour mode.</summary>
+    public GasColourMode? ShotGas { get => _shotGas; set => _shotGas = value; }
+    private GasColourMode? _shotGas;
     private double _shotLiveT;
     private int _shotLiveFrames;
 
@@ -59,6 +62,7 @@ public sealed partial class SimWindow
             {
                 int n = TimelineFrames.Length;
                 _timelineIndex = _shotPkgFrame is int f ? Math.Clamp(f, 0, n - 1) : n - 1;
+                if (_shotGas is GasColourMode gm) { _overlay = OverlayKind.Game; _gasColour = gm; }
                 _showAnimation = true;
                 _shotStage = 2;
                 _shotFrame = 0;

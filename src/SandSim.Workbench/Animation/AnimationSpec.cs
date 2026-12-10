@@ -61,6 +61,8 @@ public sealed class AnimationRenderOptions
 {
     /// <summary>View to render (any overlay, or the workbench Game / Phase views).</summary>
     public OverlayKind Overlay { get; set; } = OverlayKind.Material;
+    /// <summary>Game view only: how gas is coloured (heat ramp, or material hue by brightness / by alpha).</summary>
+    public GasColourMode GasColour { get; set; } = GasColourMode.Heat;
     public int Width { get; set; } = 1280;
     public int Height { get; set; } = 720;
     /// <summary>Output frames per second: 30 or 60 (anything 1..120 works).</summary>

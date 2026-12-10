@@ -43,7 +43,7 @@ public static class CompositeViews
     /// </summary>
     public static void Render(OverlayKind kind, int width, int height, ReadOnlySpan<float> material, ReadOnlySpan<float> pressure,
         ReadOnlySpan<float> density, ReadOnlySpan<CellPhase> phases, ReadOnlySpan<CellPhase> previousPhases,
-        IReadOnlyList<MaterialInfo> materials, Span<byte> rgba)
+        IReadOnlyList<MaterialInfo> materials, Span<byte> rgba, GasColourMode gasMode = GasColourMode.Heat)
     {
         int n = width * height;
         if (rgba.Length < n * 4) throw new ArgumentException("RGBA buffer too small.", nameof(rgba));
@@ -81,8 +81,7 @@ public static class CompositeViews
                         double t = havePressure && MaterialPhaseTable.IsGas(pressure[i])
                             ? OverlayColorizer.Normalise(pressure[i], pMin, pMax, pLog)
                             : i < density.Length && float.IsFinite(density[i]) ? OverlayColorizer.Normalise(density[i], dMin, dMax, dLog) : 0;
-                        // Pressure-view ramp, kept a little translucent over the background so solids stand out.
-                        c = Mix(bg, OverlayColorizer.Ramp(0.12 + 0.88 * t), 0.8);
+                        c = GasColour(gasMode, mc, bg, t);
                         break;
                     default:
                         c = bg;
@@ -131,6 +130,42 @@ public static class CompositeViews
         return prev[i] == cur[i];
     }
 
+    /// <summary>Lowest brightness (Brightness mode) or opacity (Alpha mode) of the faintest gas, so thin gas stays visible.</summary>
+    public const double GasFloor = 0.15;
+
+    /// <summary>
+    /// Game-view colour of one gas cell. <paramref name="material"/> is the cell's material colour (for a gas-only cell
+    /// the model's Material overlay gives the dominant gas species); <paramref name="t"/> is the 0..1 amount
+    /// (normalised pressure, or density when there is no gas pressure).
+    /// </summary>
+    public static (byte r, byte g, byte b) GasColour(GasColourMode mode, (byte r, byte g, byte b) material, (byte r, byte g, byte b) background, double t)
+    {
+        t = double.IsFinite(t) ? Math.Clamp(t, 0, 1) : 0;
+        switch (mode)
+        {
+            case GasColourMode.Brightness:
+            {
+                var hue = FullBrightness(material);
+                double v = GasFloor + (1 - GasFloor) * t;
+                return ((byte)Math.Round(hue.r * v), (byte)Math.Round(hue.g * v), (byte)Math.Round(hue.b * v));
+            }
+            case GasColourMode.Alpha:
+                return Mix(background, FullBrightness(material), GasFloor + (1 - GasFloor) * t);
+            default:
+                // Pressure-view ramp, kept a little translucent over the background so solids stand out.
+                return Mix(background, OverlayColorizer.Ramp(0.12 + 0.88 * t), 0.8);
+        }
+    }
+
+    /// <summary>The colour scaled so its brightest channel is 255 (same hue and saturation, full HSV value). Black stays grey.</summary>
+    public static (byte r, byte g, byte b) FullBrightness((byte r, byte g, byte b) c)
+    {
+        int max = Math.Max(c.r, Math.Max(c.g, c.b));
+        if (max == 0) return (160, 160, 160);
+        double k = 255.0 / max;
+        return ((byte)Math.Round(c.r * k), (byte)Math.Round(c.g * k), (byte)Math.Round(c.b * k));
+    }
+
     private static int MaxId(IReadOnlyList<MaterialInfo> materials)
     {
         int n = 0;
@@ -140,6 +175,17 @@ public static class CompositeViews
 
     private static (byte r, byte g, byte b) Mix((byte r, byte g, byte b) a, (byte r, byte g, byte b) b, double t) =>
         ((byte)Math.Round(a.r + (b.r - a.r) * t), (byte)Math.Round(a.g + (b.g - a.g) * t), (byte)Math.Round(a.b + (b.b - a.b) * t));
+}
+
+/// <summary>How the Game view colours gas cells.</summary>
+public enum GasColourMode
+{
+    /// <summary>Pressure heat ramp (the original look; material ignored).</summary>
+    Heat = 0,
+    /// <summary>Material hue; brightness (HSV value) follows pressure / density.</summary>
+    Brightness = 1,
+    /// <summary>Material hue at full brightness; opacity over the background follows pressure / density.</summary>
+    Alpha = 2,
 }
 
 /// <summary>

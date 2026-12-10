@@ -229,7 +229,7 @@ public sealed class AnimationRenderer
                 prev = new CellPhase[n];
                 CompositeViews.ComputePhases(_phases, pm, pp ?? ReadOnlySpan<float>.Empty, pp == null ? pd ?? ReadOnlySpan<float>.Empty : ReadOnlySpan<float>.Empty, prev, pt ?? ReadOnlySpan<float>.Empty);
             }
-            CompositeViews.Render(kind, g.Width, g.Height, mat, p ?? ReadOnlySpan<float>.Empty, dd ?? ReadOnlySpan<float>.Empty, cur, prev ?? ReadOnlySpan<CellPhase>.Empty, _materials, rgba);
+            CompositeViews.Render(kind, g.Width, g.Height, mat, p ?? ReadOnlySpan<float>.Empty, dd ?? ReadOnlySpan<float>.Empty, cur, prev ?? ReadOnlySpan<CellPhase>.Empty, _materials, rgba, r.GasColour);
         }
         else
         {

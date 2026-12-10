@@ -197,7 +197,7 @@ public partial class SimWindow
             ImGui.Text($"Model: {m.ModelDisplayName ?? m.Model ?? "?"} @ {commit}{(m.ModelSource != null ? " (" + m.ModelSource + ")" : "")}");
             ImGui.Text($"Scene: {m.SceneKey ?? m.SceneId ?? "?"}   grid {p.Grid.Width} x {p.Grid.Height} @ {p.Grid.CellSizeM * 100:0.##} cm");
             ImGui.TextDisabled($"Saved {m.SavedUtc.ToLocalTime():yyyy-MM-dd HH:mm} by workbench {m.WorkbenchCommit ?? "?"}{(m.WorkbenchDirty == true ? " (uncommitted changes)" : "")}; " +
-                               $"event frame step {m.Settings.EventFrameStepS * 1000:G4} ms, approach {m.Settings.ApproachCellsPerFrame:G3} cells/frame{(m.Settings.AdaptiveStep ? $", adaptive {m.Settings.AdaptiveFineStepS * 1000:G3} ms" : "")}");
+                               $"event frame step {m.Settings.EventFrameStepS * 1000:G4} ms, approach {m.Settings.ApproachCellsPerFrame:G3} cells/frame, impact span {(m.Settings.ImpactFineSpanS is double isp ? $"{isp * 1e3:G3} ms" : "n/a (older package)")}{(m.Settings.AdaptiveStep ? $", adaptive {m.Settings.AdaptiveFineStepS * 1000:G3} ms" : "")}");
             foreach (var l in m.Launches)
                 ImGui.TextDisabled($"Launch: event {l.EventId} {l.Kind} '{l.Name}' at t = {l.SimTimeS:G6} s");
             if (!string.IsNullOrWhiteSpace(m.Note)) ImGui.TextDisabled("Note: " + m.Note);

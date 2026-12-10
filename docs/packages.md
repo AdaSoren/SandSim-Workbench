@@ -42,9 +42,20 @@ SandSim.Runner pack info shot.sandpack
 # Are two recordings the same? (frame count, times, kinds, events, every overlay bit for bit)
 SandSim.Runner pack diff a.sandpack b.sandpack
 
+# Two frames of one package, overlay by overlay
+SandSim.Runner pack same a.sandpack 1 48
+
+# Contact sheet: rows = packages, columns = sim times (latest frame at or before each), cropped in world metres
+SandSim.Runner pack sheet --pkg "old=a.sandpack" --pkg "new=b.sandpack" --times-us 72,120,200,400,1000 \
+    --overlay damage --crop 1.6,3.4,3.4,5.0 --cell 200 --out sheet.png
+# Game view with several gas colour modes: one row per package per mode (see gas-colours.md)
+SandSim.Runner pack sheet --pkg "new=b.sandpack" --times-us 88,280,1112 --overlay game --gas heat,brightness,alpha \
+    --crop 1.6,3.4,3.4,5.0 --cell 300 --out gas.png
+
 # PNGs of a package's frames (+ frames.csv, animation.json and any stored videos)
-SandSim.Runner pack export shot.sandpack --out DIR [--overlays material,temperature,damage,speed] \
-    [--frames all|harness|ends|0,5,-1|3..9] [--scale 2]
+SandSim.Runner pack export shot.sandpack --out DIR [--overlays material,temperature,damage,speed,game,phase] \
+    [--gas heat|brightness|alpha[,...]] [--frames all|harness|ends|0,5,-1|3..9] [--scale 2]
+# (game is written to DIR/game, DIR/game-brightness, DIR/game-alpha, one folder per gas mode)
 ```
 
 - `pack make` uses the same SimSession path as the app. It loads the model and scene, launches the spec(s) and runs Play to end of event. Settings are the session defaults unless you pass flags, so a package made headless matches what the app records with untouched settings.
@@ -62,6 +73,7 @@ A zip. Text is UTF-8 JSON with camelCase names and enums as strings. NaN and Inf
 | `manifest.json` | `kind: "sandsim-package"` and `format: 1`; `savedUtc`, `savedBy`, `note`. Workbench `workbenchCommit` and `workbenchDirty`. Model: `model`, `modelDisplayName`, `modelCommit` (full SHA), `modelSource` (live or frozen). Scene: `sceneKey`, `sceneId`, `sceneSource` (official, neutral or native), `sceneFile`, `sceneNote`, `scenarioFile`. `settings`: step dt, event frame step, approach cells per frame, play-to-end cap, adaptive step, record-after, frame and memory budgets, decimations, per-event steps. `launches`: in order, each with event id, sim time, kind, name and the spec JSON exactly as launched. Recording: `grid`, `frameCount`, first and last sim time, `overlayEncoding`, `overlays`, `hasAnimation`, `attachments`. |
 | `scene.json` | The scene as loaded. Official v2 scenes store the SceneSpec. Workbench scenes store the WorkbenchScene. Model-native scenes store the model's `source/scenes/<id>.json`, but only when the plugin was built from that frozen source (see `sceneNote`). |
 | `scenario.json` | The scenario, if one was loaded in the app. |
+| `steps.csv` | Every outer step: `sim_s, dt_s, substeps, min_dt_s, wall_s, events`. Packages from before 10 Dec have none. `settings` also holds `impactFineSpanS`, `impactEaseFactor` and `impactNote` (see docs/impact-frames.md). |
 | `materials.json` | Id, name and colour for each material. |
 | `tracks.json` | The workbench's projectile predictions (drawn as tracks). |
 | `frames/index.json` | Per frame: index, `simTimeS`, `kind` (step, harnessFirst or harnessLast), `eventId`, `bytes`, `grid`, `events` (every EventStatus field), `rects`, `bodies`, `health`, and the overlay list (kind, file, length). |
