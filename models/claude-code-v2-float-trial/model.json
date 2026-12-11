@@ -1,0 +1,15 @@
+{
+  "name": "claude-code-v2-float-trial",
+  "displayName": "Claude Code v2 - float trial",
+  "harnessName": "sandsim-v2",
+  "assembly": "SandSim.Model.ClaudeCodeV2FloatTrial",
+  "harnessType": "SandSim.Core.SandSimHarness",
+  "sourceRepo": "../claude-code-v2",
+  "branch": "test/float-trial",
+  "commit": "fa9e9218f05477716b2393f16fc987ff94b5f951",
+  "scoredCommit": "",
+  "canvasScene": "plate",
+  "workbenchScenes": [],
+  "simOptions": [],
+  "notes": "Single-precision trial on top of M6d (branch test/float-trial, fa9e921): simulation in float, contact-normal edge fix, node totals and audit ledgers kept double. Not a scored run. Has none of the M6e+ gas options (GasPool, GasGather, GasPinCpus)."
+}

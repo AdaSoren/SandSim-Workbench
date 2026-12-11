@@ -35,6 +35,8 @@ public class PluginLoadingTests
     [Theory]
     [InlineData("grok-build", "grok-build")]
     [InlineData("claude-code", "sandsim")]
+    [InlineData("claude-code-v2-float-trial", "sandsim-v2")]
+    [InlineData("claude-v2-gas-leftovers", "sandsim-v2")]
     public void Entrant_loads_in_its_own_collectible_context_and_steps(string model, string harnessName)
     {
         var cat = Paths.Catalog;

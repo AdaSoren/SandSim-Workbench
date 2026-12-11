@@ -33,6 +33,8 @@ public class SceneCatalogTests
     [InlineData("grok-build")]
     [InlineData("claude-code")]
     [InlineData("claude-code-v2")]
+    [InlineData("claude-code-v2-float-trial")]
+    [InlineData("claude-v2-gas-leftovers")]
     public void Neutral_plate_scene_paints_on_every_model(string model)
     {
         var cat = Paths.Catalog;

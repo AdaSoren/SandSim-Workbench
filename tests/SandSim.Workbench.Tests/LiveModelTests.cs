@@ -14,6 +14,8 @@ public class LiveModelTests
     [Theory]
     [InlineData("claude-code")]
     [InlineData("claude-code-v2")]
+    [InlineData("claude-code-v2-float-trial")]
+    [InlineData("claude-v2-gas-leftovers")]
     [InlineData("grok-build")]
     public void Every_plugin_records_what_it_was_built_from(string name)
     {

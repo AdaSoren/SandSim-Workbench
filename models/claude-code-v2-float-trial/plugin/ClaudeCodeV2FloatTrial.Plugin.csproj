@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <ModelName>claude-code-v2-float-trial</ModelName>
+    <AssemblyName>SandSim.Model.ClaudeCodeV2FloatTrial</AssemblyName>
+    <RootNamespace>SandSim.Core</RootNamespace>
+    <!-- Same v2 layout as claude-code-v2 (branch test/float-trial of the same repo). -->
+    <ModelEmbedDataRel>Data/</ModelEmbedDataRel>
+    <ModelEmbedLogicalPrefix>SandSim.Core.Data.</ModelEmbedLogicalPrefix>
+    <Optimize>true</Optimize>
+  </PropertyGroup>
+  <Import Project="../../ModelPlugin.props" />
+</Project>

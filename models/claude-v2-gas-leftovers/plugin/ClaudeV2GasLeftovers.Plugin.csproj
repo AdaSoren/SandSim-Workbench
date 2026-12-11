@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <ModelName>claude-v2-gas-leftovers</ModelName>
+    <AssemblyName>SandSim.Model.ClaudeV2GasLeftovers</AssemblyName>
+    <RootNamespace>SandSim.Core</RootNamespace>
+    <!-- Same v2 layout as claude-code-v2 (branch experiment/gas-leftovers-float of the same repo). -->
+    <ModelEmbedDataRel>Data/</ModelEmbedDataRel>
+    <ModelEmbedLogicalPrefix>SandSim.Core.Data.</ModelEmbedLogicalPrefix>
+    <Optimize>true</Optimize>
+  </PropertyGroup>
+  <Import Project="../../ModelPlugin.props" />
+</Project>

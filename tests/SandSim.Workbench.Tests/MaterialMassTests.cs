@@ -31,6 +31,8 @@ public class MaterialMassTests
 
     [Theory]
     [InlineData("claude-code-v2")]
+    [InlineData("claude-code-v2-float-trial")]
+    [InlineData("claude-v2-gas-leftovers")]
     [InlineData("claude-code")]
     [InlineData("grok-build")]
     public void At_load_the_view_grid_sum_matches_the_audit_and_nothing_has_changed(string model)
