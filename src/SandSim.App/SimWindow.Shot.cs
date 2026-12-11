@@ -34,6 +34,8 @@ public sealed partial class SimWindow
     private string? _shotPackage = Environment.GetEnvironmentVariable("SANDSIM_APP_SHOT_PACKAGE");
     private int? _shotPkgFrame = int.TryParse(Environment.GetEnvironmentVariable("SANDSIM_APP_SHOT_FRAME"), out int sf) ? sf : null;
 
+    /// <summary>--shot-script: anim (default), package, or options (Gas options panel, see SimWindow.SimOptions.cs).</summary>
+    public string ShotScriptName { get => _shotScript; set => _shotScript = value; }
     /// <summary>--shot-save: Save package... to this file during the anim script.</summary>
     public string? ShotSave { get => _shotSave; set => _shotSave = value; }
     /// <summary>--shot-package: run the package script on this file instead of the anim script.</summary>
@@ -88,6 +90,7 @@ public sealed partial class SimWindow
         if (_shotPath == null) return;
         _shotFrame++;
         if (_shotScript == "package") { ShotScriptPackage(); return; }
+        if (_shotScript == "options") { ShotScriptOptions(); return; }
         switch (_shotStage)
         {
             case 0 when _shotFrame > 10 && _sim.HasSim && _session.Busy == null && _session.PendingRequests == 0:

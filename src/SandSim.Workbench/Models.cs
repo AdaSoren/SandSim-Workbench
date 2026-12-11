@@ -34,6 +34,9 @@ public sealed class ModelManifest
     public string? CanvasScene { get; set; }
     /// <summary>Ids of scenes inside the entrant's code that were authored by the workbench (listed under Workbench scenes).</summary>
     public List<string> WorkbenchScenes { get; set; } = new();
+    /// <summary>SimConfig properties this model accepts through SANDSIM_CFG that the workbench offers (see <see cref="Workbench.SimOptions"/>).
+    /// Empty: the workbench keeps its options away from the model.</summary>
+    public List<string> SimOptions { get; set; } = new();
     public string? Notes { get; set; }
 
     internal static readonly JsonSerializerOptions Json = new()
@@ -95,6 +98,9 @@ public sealed class ModelEntry
     /// <summary>In-process factory (built-in stub, tests, embedding), or null for plugins.</summary>
     internal Func<ISimHarness>? Factory { get; }
     public bool IsBuiltIn => Manifest == null;
+    /// <summary>Workbench sim options (SANDSIM_CFG names) this model has; empty for most models.</summary>
+    public IReadOnlyList<string> SimOptionNames => Manifest?.SimOptions ?? (IReadOnlyList<string>)Array.Empty<string>();
+    public bool HasSimOptions => SimOptionNames.Count > 0;
     public IReadOnlyList<string> WorkbenchSceneIds => Manifest?.WorkbenchScenes ?? (IReadOnlyList<string>)Array.Empty<string>();
     public string? CanvasScene => Manifest?.CanvasScene ?? (IsBuiltIn ? "stub-hull" : null);
     /// <summary>The commit the plugin was built from (live tip or snapshot); the recorded snapshot commit if there is no build info.</summary>
@@ -153,17 +159,23 @@ public sealed class LoadedModel : IDisposable
 {
     private ModelLoadContext? _context;
     private readonly object? _previousBaseDir;
+    private readonly string? _previousCfg;
     private bool _disposed;
 
-    internal LoadedModel(ModelEntry entry, ISimHarness harness, ModelLoadContext? context, object? previousBaseDir)
+    internal LoadedModel(ModelEntry entry, ISimHarness harness, ModelLoadContext? context, object? previousBaseDir,
+        SimOptionsApplied? options = null, string? previousCfg = null)
     {
         Entry = entry;
         Harness = harness;
         _context = context;
         _previousBaseDir = previousBaseDir;
+        Options = options ?? SimOptionsApplied.None;
+        _previousCfg = previousCfg;
     }
 
     public ModelEntry Entry { get; }
+    /// <summary>SANDSIM_CFG as set for this model while it is loaded (the previous value comes back on unload).</summary>
+    public SimOptionsApplied Options { get; }
     public ISimHarness Harness { get; private set; }
     public AssemblyLoadContext? Context => _context;
 
@@ -182,7 +194,10 @@ public sealed class LoadedModel : IDisposable
         {
             Harness = null!;
             if (_context != null)
+            {
                 AppContext.SetData(ModelCatalog.BaseDirectoryKey, _previousBaseDir);
+                Environment.SetEnvironmentVariable(SimOptions.EnvVar, _previousCfg);
+            }
         }
         if (_context == null) return null;
         var weak = new WeakReference(_context);
@@ -294,6 +309,11 @@ public sealed class ModelCatalog
         string pluginDir = Path.GetDirectoryName(Path.GetFullPath(entry.PluginPath))! + Path.DirectorySeparatorChar;
         var context = new ModelLoadContext(entry.PluginPath, entry.Name);
         AppContext.SetData(BaseDirectoryKey, pluginDir);
+        // SANDSIM_CFG is read by the model's Simulation constructor (every scene load), so it stays set for this model
+        // until unload. Only options the model lists go in: an unknown name makes the model throw "no config <name>".
+        string? previousCfg = Environment.GetEnvironmentVariable(SimOptions.EnvVar);
+        var options = SimOptions.Compose(entry.SimOptionNames, previousCfg);
+        Environment.SetEnvironmentVariable(SimOptions.EnvVar, options.Cfg);
         try
         {
             Assembly asm = context.LoadFromAssemblyPath(Path.GetFullPath(entry.PluginPath));
@@ -302,17 +322,19 @@ public sealed class ModelCatalog
             if (!typeof(ISimHarness).IsAssignableFrom(type))
                 throw new InvalidCastException($"{entry.Name}: {m.HarnessType} does not implement the shared ISimHarness (does the plugin carry its own SandSim.Harness copy?)");
             var harness = (ISimHarness)Activator.CreateInstance(type)!;
-            return new LoadedModel(entry, harness, context, previous);
+            return new LoadedModel(entry, harness, context, previous, options, previousCfg);
         }
         catch (TargetInvocationException tie) when (tie.InnerException != null)
         {
             AppContext.SetData(BaseDirectoryKey, previous);
+            Environment.SetEnvironmentVariable(SimOptions.EnvVar, previousCfg);
             context.Unload();
             throw new InvalidOperationException($"{entry.DisplayName}: adapter constructor failed: {tie.InnerException.Message}", tie.InnerException);
         }
         catch
         {
             AppContext.SetData(BaseDirectoryKey, previous);
+            Environment.SetEnvironmentVariable(SimOptions.EnvVar, previousCfg);
             context.Unload();
             throw;
         }

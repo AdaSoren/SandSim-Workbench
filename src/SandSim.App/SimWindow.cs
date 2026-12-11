@@ -680,6 +680,7 @@ public sealed partial class SimWindow : SDL3Window
 
         DrawBusyIndicator();
         DrawModelCombo();
+        DrawSimOptions();
         DrawSceneCombo();
 
         ImGui.InputText("Scenario", ref _scenarioPath, 512);
@@ -765,13 +766,14 @@ public sealed partial class SimWindow : SDL3Window
         string src = b == null ? "build source unknown (rebuild the plugin)"
             : b.IsLive ? $"LIVE: branch {b.Branch} tip {e.ShortCommit} of {b.Repo}"
             : $"FROZEN snapshot {e.ShortCommit} (models/{e.Name}/source)" + (string.IsNullOrEmpty(b.FallbackReason) ? "" : $"; live not used: {b.FallbackReason}");
-        return src + (e.Manifest.Notes != null ? "\n" + e.Manifest.Notes : "");
+        return src + (e.Manifest.Notes != null ? "\n" + e.Manifest.Notes : "")
+             + (e.HasSimOptions ? "\nGas options (Sim panel): " + string.Join(", ", e.SimOptionNames) : "");
     }
 
     private void DrawModelCombo()
     {
         var current = _sim.Model;
-        string preview = current == null ? "(none loaded)" : current.DisplayName + (current.SourceLabel != null ? $"  [{current.SourceLabel}]" : "");
+        string preview = current == null ? "(none loaded)" : current.DisplayName + (current.SourceLabel != null ? $"  [{current.SourceLabel}]" : "") + ModelOptionsSuffix();
         if (ImGui.BeginCombo("Model", preview))
         {
             foreach (var e in _session.Catalog.Entries)

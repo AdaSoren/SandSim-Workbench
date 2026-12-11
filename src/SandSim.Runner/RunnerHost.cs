@@ -52,6 +52,8 @@ public static class RunnerHost
         var a = sim.ReadAudit();
         int model = scenes.Count(s => s.Source == SceneSource.Model), wb = scenes.Count(s => s.Source == SceneSource.Workbench);
         return $"{entry.Name}: OK  harness '{sim.Name}' ({sim.GetType().Assembly.GetName().Name}), scene '{sim.CurrentSceneId}' {sim.Grid.Width}x{sim.Grid.Height}, "
-             + $"{steps} x {dt:G3} s in {sw.Elapsed.TotalSeconds:F2} s (load {loadS:F2} s), t={sim.SimTime:G4} s, mass {a.MassKg:G6} kg; scenes: {model} model, {wb} workbench";
+             + $"{steps} x {dt:G3} s in {sw.Elapsed.TotalSeconds:F2} s (load {loadS:F2} s), t={sim.SimTime:G4} s, mass {a.MassKg:G6} kg; scenes: {model} model, {wb} workbench"
+             + (entry.HasSimOptions ? $"; gas options: {m.Options.ActiveLabel}" : "")
+             + (m.Options.Dropped.Count > 0 ? $"; left out (model lacks them): {string.Join("; ", m.Options.Dropped)}" : "");
     }
 }

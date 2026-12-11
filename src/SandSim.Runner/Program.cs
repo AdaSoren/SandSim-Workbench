@@ -18,9 +18,14 @@ using SandSim.Workbench;
 
 if (args.Length == 0 || args[0] is "-h" or "--help" or "help")
 {
-    Console.WriteLine("Usage:\n  SandSim.Runner run <scenario.json> [--out DIR] [--model NAME] [--fail-on-audit] [--counters [--counter-scope process|sim-thread]]\n  SandSim.Runner bench <scenario.json> [--scene S] [--model NAME] [--runs N] [--warmup N] [--seed N] [--threads N|off] [--parallel N] [--battle N] [--out DIR]\n  SandSim.Runner list\n  SandSim.Runner views [--model NAME] [--scene S] [--steps N] [--dt S] [--out DIR]   PNGs of the material, pressure, Game and Phase views\n  SandSim.Runner smoke [--model NAME] [--steps N]\n  SandSim.Runner anim --model NAME (--scene S | --scenario FILE) [--spec anim.json] [--out DIR] [--name N] [--width W --height H --fps 30|60] [--target S] [--max-sim S] [--wall-cap S] [--fine S --fine-span S | --no-adaptive] [--budget N] [--mem-mb MB] [--after S] [--overlay K] [--gif] [--stills 0.2,0.5] [--preset auto|mover|constant] [--ref-speed M/S] [--still M/S] [--ramp VIDEO_S] [--mover-source auto|speed|bodies|displacement] [--mover-mapping log|inverse] [--interp blend|hold|nearest] [--ab mapping|interp] [--stills-sim S,S]\n  SandSim.Runner pack make --model NAME --scene S --launch spec.json [--scenario FILE] [--out file.sandpack] [--anim anim.json] [--attach video.mp4] [--max-sim S] [--wall-cap S] [--frame-step S] [--fine S --fine-span S] [--after S] [--budget N] [--mem-mb MB] [--note TEXT] [--png DIR] [--overlays K,K] [--scale N] [--approach-cells N] [--impact-span S (0 = off)] [--impact-ease F]\n  SandSim.Runner pack info <file.sandpack>\n  SandSim.Runner pack export <file.sandpack> [--out DIR] [--overlays material,temperature,damage,speed] [--frames all|harness|ends|0,5,-1|3..9] [--scale N]\n  SandSim.Runner pack diff <a.sandpack> <b.sandpack>\n  SandSim.Runner pack sheet --pkg LABEL=a.sandpack [--pkg LABEL=b.sandpack] --times-us 64,72,120 [--overlay material] [--crop x0,y0,x1,y1] [--cell PX] --out sheet.png\n  SandSim.Runner example projectile|laser|blast|scenario\n\n--harness is accepted as an alias of --model. Models: stub plus models/*/model.json.");
+    Console.WriteLine("Usage:\n  SandSim.Runner run <scenario.json> [--out DIR] [--model NAME] [--fail-on-audit] [--counters [--counter-scope process|sim-thread]]\n  SandSim.Runner bench <scenario.json> [--scene S] [--model NAME] [--runs N] [--warmup N] [--seed N] [--threads N|off] [--parallel N] [--battle N] [--out DIR]\n  SandSim.Runner list\n  SandSim.Runner views [--model NAME] [--scene S] [--steps N] [--dt S] [--out DIR]   PNGs of the material, pressure, Game and Phase views\n  SandSim.Runner smoke [--model NAME] [--steps N]\n  SandSim.Runner anim --model NAME (--scene S | --scenario FILE) [--spec anim.json] [--out DIR] [--name N] [--width W --height H --fps 30|60] [--target S] [--max-sim S] [--wall-cap S] [--fine S --fine-span S | --no-adaptive] [--budget N] [--mem-mb MB] [--after S] [--overlay K] [--gif] [--stills 0.2,0.5] [--preset auto|mover|constant] [--ref-speed M/S] [--still M/S] [--ramp VIDEO_S] [--mover-source auto|speed|bodies|displacement] [--mover-mapping log|inverse] [--interp blend|hold|nearest] [--ab mapping|interp] [--stills-sim S,S]\n  SandSim.Runner pack make --model NAME --scene S --launch spec.json [--scenario FILE] [--out file.sandpack] [--anim anim.json] [--attach video.mp4] [--max-sim S] [--wall-cap S] [--frame-step S] [--fine S --fine-span S] [--after S] [--budget N] [--mem-mb MB] [--note TEXT] [--png DIR] [--overlays K,K] [--scale N] [--approach-cells N] [--impact-span S (0 = off)] [--impact-ease F]\n  SandSim.Runner pack info <file.sandpack>\n  SandSim.Runner pack export <file.sandpack> [--out DIR] [--overlays material,temperature,damage,speed] [--frames all|harness|ends|0,5,-1|3..9] [--scale N]\n  SandSim.Runner pack diff <a.sandpack> <b.sandpack>\n  SandSim.Runner pack sheet --pkg LABEL=a.sandpack [--pkg LABEL=b.sandpack] --times-us 64,72,120 [--overlay material] [--crop x0,y0,x1,y1] [--cell PX] --out sheet.png\n  SandSim.Runner example projectile|laser|blast|scenario\n\n--harness is accepted as an alias of --model. Models: stub plus models/*/model.json.\nAny command also takes " + SimOptions.ArgsHelp + ".");
     return 0;
 }
+
+// Gas options (any command): --gas-pool on|off, --gas-gather on|off, --gas-pin LIST|off. Applied through SANDSIM_CFG only
+// while a model that lists them in model.json "simOptions" is loaded; other models never see them (SimOptions).
+try { args = SimOptions.TakeArgs(args); }
+catch (ArgumentException e) { Console.Error.WriteLine(e.Message); return 1; }
 
 var catalog = ModelCatalog.Discover();
 var neutral = WorkbenchScene.LoadFolder(RunnerHost.ScenesDirectory());
@@ -107,6 +112,8 @@ switch (args[0])
             if (entry.Build is { } bi)
                 Console.WriteLine(bi.IsLive ? $"  built from {bi.Repo} branch {bi.Branch}, tip {bi.Commit}"
                     : $"  built from the frozen snapshot {bi.Commit}" + (string.IsNullOrEmpty(bi.FallbackReason) ? "" : $" (live not used: {bi.FallbackReason})"));
+            if (entry.HasSimOptions)
+                Console.WriteLine($"  gas options: {string.Join(", ", entry.SimOptionNames)}");
             if (entry.Problem != null) continue;
             using var m = catalog.Load(entry);
             var scenes = SceneCatalog.Build(m.Harness, entry, neutral, RunnerHost.OfficialScenes());
@@ -402,6 +409,8 @@ switch (args[0])
         outDir ??= Path.Combine("runner-output", entry.Name, scenario.Name);
         using (var m = catalog.Load(entry))
         {
+            if (entry.HasSimOptions || m.Options.Dropped.Count > 0)
+                Console.WriteLine($"  gas options: {m.Options.ActiveLabel}" + (m.Options.Dropped.Count > 0 ? $" (left out, {entry.Name} lacks them: {string.Join("; ", m.Options.Dropped)})" : ""));
             var report = RunnerHost.LoadScene(m.Harness, entry, neutral, scenario.Scene);
             if (report != null) Console.WriteLine("  " + report);
             using var counters = counterOpts.HasValue ? new StepCounterRecorder() : null;

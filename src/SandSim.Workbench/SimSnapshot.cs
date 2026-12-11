@@ -19,6 +19,8 @@ public sealed class SimSnapshot
     public int LoadGeneration { get; init; }
 
     public ModelEntry? Model { get; init; }
+    /// <summary>The workbench sim options (SANDSIM_CFG) the loaded model was created with.</summary>
+    public SimOptionsApplied ModelOptions { get; init; } = SimOptionsApplied.None;
     public bool HasSim => Model != null;
     public string Name { get; init; } = "";
     public IReadOnlyList<SceneEntry> Scenes { get; init; } = Array.Empty<SceneEntry>();

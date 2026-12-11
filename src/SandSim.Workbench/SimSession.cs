@@ -793,7 +793,10 @@ public sealed class SimSession : IDisposable
         }
         else AfterLoad(null);
         string commit = entry.SourceLabel != null ? $" [{entry.SourceLabel}]" : "";
-        _status = $"Loaded {entry.DisplayName}{commit}. " + (note != null ? note + " " : "") + _status;
+        var opts = _model.Options;
+        string optNote = entry.HasSimOptions ? $" Sim options: {opts.ActiveLabel}." : "";
+        if (opts.Dropped.Count > 0) optNote += $" Not applied (this model doesn't have them): {string.Join("; ", opts.Dropped)}.";
+        _status = $"Loaded {entry.DisplayName}{commit}.{optNote} " + (note != null ? note + " " : "") + _status;
     }
 
     private void DoLoadScene(string keyOrId, bool forScenario = false)
@@ -908,6 +911,7 @@ public sealed class SimSession : IDisposable
                 Version = ++_version,
                 LoadGeneration = _loadGeneration,
                 Model = _model!.Entry,
+                ModelOptions = _model.Options,
                 Name = sim.Name,
                 Scenes = _scenes,
                 CurrentSceneKey = _sceneKey,
