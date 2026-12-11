@@ -14,11 +14,12 @@ using SandSim.Workbench;
 //                        [--parallel N] [--battle N] [--out DIR]     time launch-to-health-ready at seeded aim points
 //   SandSim.Runner list                 models, their commits, and their scenes by source
 //   SandSim.Runner smoke [--model NAME] [--steps N]   load each model (or one) and step its first scene
+//   SandSim.Runner hold --model NAME --scene S [--seconds T] [--region NAME=x0,y0,x1,y1]... [--png DIR]   scene at rest: gas kept, solids moved, step time, memory
 //   SandSim.Runner example <kind>       print an example spec (projectile | laser | blast) or scenario
 
 if (args.Length == 0 || args[0] is "-h" or "--help" or "help")
 {
-    Console.WriteLine("Usage:\n  SandSim.Runner run <scenario.json> [--out DIR] [--model NAME] [--fail-on-audit] [--counters [--counter-scope process|sim-thread]]\n  SandSim.Runner bench <scenario.json> [--scene S] [--model NAME] [--runs N] [--warmup N] [--seed N] [--threads N|off] [--parallel N] [--battle N] [--out DIR]\n  SandSim.Runner list\n  SandSim.Runner views [--model NAME] [--scene S] [--steps N] [--dt S] [--out DIR]   PNGs of the material, pressure, Game and Phase views\n  SandSim.Runner smoke [--model NAME] [--steps N]\n  SandSim.Runner anim --model NAME (--scene S | --scenario FILE) [--spec anim.json] [--out DIR] [--name N] [--width W --height H --fps 30|60] [--target S] [--max-sim S] [--wall-cap S] [--fine S --fine-span S | --no-adaptive] [--budget N] [--mem-mb MB] [--after S] [--overlay K] [--gif] [--stills 0.2,0.5] [--preset auto|mover|constant] [--ref-speed M/S] [--still M/S] [--ramp VIDEO_S] [--mover-source auto|speed|bodies|displacement] [--mover-mapping log|inverse] [--interp blend|hold|nearest] [--ab mapping|interp] [--stills-sim S,S]\n  SandSim.Runner pack make --model NAME --scene S --launch spec.json [--scenario FILE] [--out file.sandpack] [--anim anim.json] [--attach video.mp4] [--max-sim S] [--wall-cap S] [--frame-step S] [--fine S --fine-span S] [--after S] [--budget N] [--mem-mb MB] [--note TEXT] [--png DIR] [--overlays K,K] [--scale N] [--approach-cells N] [--impact-span S (0 = off)] [--impact-ease F]\n  SandSim.Runner pack info <file.sandpack>\n  SandSim.Runner pack export <file.sandpack> [--out DIR] [--overlays material,temperature,damage,speed] [--frames all|harness|ends|0,5,-1|3..9] [--scale N]\n  SandSim.Runner pack diff <a.sandpack> <b.sandpack>\n  SandSim.Runner pack sheet --pkg LABEL=a.sandpack [--pkg LABEL=b.sandpack] --times-us 64,72,120 [--overlay material] [--crop x0,y0,x1,y1] [--cell PX] --out sheet.png\n  SandSim.Runner example projectile|laser|blast|scenario\n\n--harness is accepted as an alias of --model. Models: stub plus models/*/model.json.\nAny command also takes " + SimOptions.ArgsHelp + ".");
+    Console.WriteLine("Usage:\n  SandSim.Runner run <scenario.json> [--out DIR] [--model NAME] [--fail-on-audit] [--counters [--counter-scope process|sim-thread]]\n  SandSim.Runner bench <scenario.json> [--scene S] [--model NAME] [--runs N] [--warmup N] [--seed N] [--threads N|off] [--parallel N] [--battle N] [--out DIR]\n  SandSim.Runner list\n  SandSim.Runner views [--model NAME] [--scene S] [--steps N] [--dt S] [--out DIR]   PNGs of the material, pressure, Game and Phase views\n  SandSim.Runner smoke [--model NAME] [--steps N]\n  SandSim.Runner hold --model NAME --scene S [--seconds T] [--dt S] [--every S] [--wall-cap S] [--region NAME=x0,y0,x1,y1]... [--png DIR [--crop x0,y0,x1,y1] [--crop-scale N]]   scene at rest: gas kept per region (metres), solid cells moved, step time, memory\n  SandSim.Runner anim --model NAME (--scene S | --scenario FILE) [--spec anim.json] [--out DIR] [--name N] [--width W --height H --fps 30|60] [--target S] [--max-sim S] [--wall-cap S] [--fine S --fine-span S | --no-adaptive] [--budget N] [--mem-mb MB] [--after S] [--overlay K] [--gif] [--stills 0.2,0.5] [--preset auto|mover|constant] [--ref-speed M/S] [--still M/S] [--ramp VIDEO_S] [--mover-source auto|speed|bodies|displacement] [--mover-mapping log|inverse] [--interp blend|hold|nearest] [--ab mapping|interp] [--stills-sim S,S]\n  SandSim.Runner pack make --model NAME --scene S --launch spec.json [--scenario FILE] [--out file.sandpack] [--anim anim.json] [--attach video.mp4] [--max-sim S] [--wall-cap S] [--frame-step S] [--fine S --fine-span S] [--after S] [--budget N] [--mem-mb MB] [--note TEXT] [--png DIR] [--overlays K,K] [--scale N] [--approach-cells N] [--impact-span S (0 = off)] [--impact-ease F]\n  SandSim.Runner pack info <file.sandpack>\n  SandSim.Runner pack export <file.sandpack> [--out DIR] [--overlays material,temperature,damage,speed] [--frames all|harness|ends|0,5,-1|3..9] [--scale N]\n  SandSim.Runner pack diff <a.sandpack> <b.sandpack>\n  SandSim.Runner pack sheet --pkg LABEL=a.sandpack [--pkg LABEL=b.sandpack] --times-us 64,72,120 [--overlay material] [--crop x0,y0,x1,y1] [--cell PX] --out sheet.png\n  SandSim.Runner example projectile|laser|blast|scenario\n\n--harness is accepted as an alias of --model. Models: stub plus models/*/model.json.\nAny command also takes " + SimOptions.ArgsHelp + ".");
     return 0;
 }
 
@@ -146,6 +147,27 @@ switch (args[0])
             }
         }
         return failures == 0 ? 0 : 4;
+    }
+
+    case "hold":
+    {
+        // Scene at rest, no events: gas kept per region, solid cells moved, step wall time and memory (planet-city variants).
+        double D(string s) => double.Parse(s, System.Globalization.CultureInfo.InvariantCulture);
+        var o = new Hold.Options();
+        o.Model = Opt("--model", "--harness") ?? o.Model;
+        o.Scene = Opt("--scene") ?? o.Scene;
+        if (Opt("--seconds") is string se) o.Seconds = D(se);
+        if (Opt("--dt") is string dts) o.Dt = D(dts);
+        if (Opt("--every") is string ev) o.ReportEveryS = D(ev);
+        if (Opt("--wall-cap") is string wc) o.WallCapS = D(wc);
+        o.PngDir = Opt("--png");
+        if (Opt("--crop") is string cr) o.Crop = Hold.ParseRegion(cr);
+        if (Opt("--crop-scale") is string cs) o.CropScale = int.Parse(cs);
+        for (int i = 1; i < args.Length - 1; i++)
+            if (args[i] == "--region") o.Regions.Add(Hold.ParseRegion(args[i + 1]));
+        try { Hold.Run(catalog, neutral, o, Console.WriteLine); }
+        catch (Exception e) { Console.Error.WriteLine($"hold failed: {e.GetType().Name}: {e.Message}"); return 4; }
+        return 0;
     }
 
     case "probe":
