@@ -65,7 +65,8 @@ would need a format change (Question 3).
 
 **Atmosphere: none outdoors.** Grid edges are open to vacuum in Claude Code v2 (outflow is booked), so an outdoor
 atmosphere would drain out through the top and sides for the whole run. The planet is airless, and only the
-buildings hold air (101 kPa). See Question 1.
+buildings hold air (101 kPa). See Question 1. The larger variants in [planet-city-variants.md](planet-city-variants.md)
+try an open atmosphere (and measure the drain), a dome and an underground cavern.
 
 ## Results
 

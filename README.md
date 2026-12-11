@@ -208,7 +208,10 @@ launcher warns when a scene has solid cells but the model reports zero bonds (Cl
 painted cells, so on wb-* scenes a projectile passes through without breaking anything).
 `SandSim.Runner probe --model M --scene S [--shape circle|rect --size --width --speed --dist F
 --dir D --tx X --ty Y --steps N --play-to-end --then-play --after N --png FILE]` drives the same
-session path headless.
+session path headless. `SandSim.Runner hold --model M --scene S [--seconds T] [--region NAME=x0,y0,x1,y1]... [--png DIR]`
+steps a scene at rest with no events and logs air mass kept per region, cells that changed, step time and memory
+(used for the larger planet-city variants: atmosphere, dome and underground; see
+[docs/planet-city-variants.md](docs/planet-city-variants.md)).
 
 The **Event timeline** panel records a compact frame (every supported overlay, sim time, event
 states) after each outer step while an event is active. Play and Play to end of event use a
