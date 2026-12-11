@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <ModelName>claude-v2-c</ModelName>
+    <AssemblyName>SandSim.Model.ClaudeV2C</AssemblyName>
+    <RootNamespace>SandSim.Core</RootNamespace>
+    <!-- Same v2 layout as claude-v2-gas-leftovers; the model's C core lives in native/ of the same tree. -->
+    <ModelEmbedDataRel>Data/</ModelEmbedDataRel>
+    <ModelEmbedLogicalPrefix>SandSim.Core.Data.</ModelEmbedLogicalPrefix>
+    <Optimize>true</Optimize>
+  </PropertyGroup>
+  <Import Project="../../ModelPlugin.props" />
+
+  <!--
+    The C core: built from the chosen source tree's native/ folder (live export or frozen snapshot) with CMake in
+    Release (-O3 -march=native, OpenMP), into this plugin's obj/, and copied next to the plugin dll, where the model's
+    P/Invoke resolver looks first. Needs cmake and gcc on PATH. -p:ClaudeV2CNative=false skips it (the model then
+    runs its C# kernels and says so on stderr).
+  -->
+  <PropertyGroup>
+    <ClaudeV2CNativeBuild>$(MSBuildProjectDirectory)/obj/native-build/</ClaudeV2CNativeBuild>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(ClaudeV2CNative)' != 'false'">
+    <None Include="$(ClaudeV2CNativeBuild)libsandsim_c.so" Link="libsandsim_c.so" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="ClaudeV2CNative" AfterTargets="SandSimModelSource" BeforeTargets="BeforeBuild" Condition="'$(ClaudeV2CNative)' != 'false'">
+    <Error Condition="!Exists('$(ModelSourceDir)native/CMakeLists.txt')" Text="[claude-v2-c] no native/CMakeLists.txt in $(ModelSourceDir)" />
+    <Exec Command="cmake -S &quot;$(ModelSourceDir)native&quot; -B &quot;$(ClaudeV2CNativeBuild)&quot; -DCMAKE_BUILD_TYPE=Release" StandardOutputImportance="low" />
+    <Exec Command="cmake --build &quot;$(ClaudeV2CNativeBuild)&quot; --target sandsim_c -j 8" StandardOutputImportance="low" />
+  </Target>
+</Project>

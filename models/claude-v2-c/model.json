@@ -1,0 +1,15 @@
+{
+  "name": "claude-v2-c",
+  "displayName": "Claude Code v2 - C core (claude-v2-c: gas leftovers + ambient boundary, hot kernels in C)",
+  "harnessName": "sandsim-v2-c",
+  "assembly": "SandSim.Model.ClaudeV2C",
+  "harnessType": "SandSim.Core.SandSimHarness",
+  "sourceRepo": "../claude-v2-c",
+  "branch": "feature/c-version",
+  "commit": "",
+  "scoredCommit": "",
+  "canvasScene": "plate",
+  "workbenchScenes": [],
+  "simOptions": [ "GasPool", "GasGather", "GasPinCpus" ],
+  "notes": "C port of claude-v2-gas-leftovers (feature/ambient-boundary f26675a), branch feature/c-version of ../claude-v2-c. The hot kernels run in libsandsim_c.so (C17, -O3 -march=native, OpenMP), built by this plugin's build with CMake and copied next to the plugin dll; the rest of the solver is the reference C# code, so every feature of the reference is kept. Each C kernel has a switch: SANDSIM_CFG=\"CThermal=False;CLoose=False;CGas=False\" runs the reference C# kernels (same results to the last bit, see the model's README). Without the .so the C# kernels run, with a note on stderr."
+}
