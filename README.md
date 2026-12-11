@@ -9,7 +9,7 @@ src/SandSim.Workbench   plugin loading, scene catalogue, sim worker thread + sna
 src/SandSim.App         ImGui tools app (Model and Scene dropdowns, busy indicator)
 src/SandSim.Runner      headless runner: run / list / smoke / example
 src/Sdl3ImGui           SDL3 + ImGui backend (from the starter)
-models/<name>/source    verbatim snapshot of an entrant's repo at the commit in model.json (never edited; the fallback)
+models/<name>/source    verbatim snapshot of an entrant's repo at the commit in model.json (never edited; the fallback; none for the two extra v2 versions)
 models/<name>/live      gitignored: the entrant's branch tip exported by `git archive` at build time (see below)
 models/<name>/model.json   how to load it, plus provenance (sourceRepo, branch, commit, scored commit)
 models/<name>/plugin    workbench-owned build of the entrant's SandSim.Core as a plugin (+ optional shim/)
@@ -32,6 +32,14 @@ dotnet test models/<name>/source/SandSim.sln               # an entrant's own te
 ```
 
 Building the app, runner or tests also builds every `models/*/plugin/*.Plugin.csproj`.
+
+## Models
+
+`claude-code`, `claude-code-v2` (M6d), `claude-code-v2-float-trial` (branch `test/float-trial`),
+`claude-v2-gas-leftovers` (branch `experiment/gas-leftovers-float`, M6h) and `grok-build`, plus the built-in stub.
+The gas leftovers model also has **gas options** (GasPool, GasGather, GasPinCpus): the Sim panel's Gas options with
+tooltips, or `--gas-pool on|off --gas-gather on|off --gas-pin LIST|off` on the runner and app. The workbench applies them
+only to models that list them in model.json `simOptions`. See [docs/extra-versions.md](docs/extra-versions.md).
 
 ## How models are loaded
 
@@ -85,7 +93,9 @@ dropdown shows the same in brackets, and its tooltip says where the build came f
    `displayName`, `harnessName` (their `ISimHarness.Name`), `assembly` (e.g. `SandSim.Model.Codex`),
    `harnessType` (their adapter's full type name), `sourceRepo` (e.g. `../codex`, next to the workbench), `branch`,
    `commit` (the frozen snapshot), `scoredCommit`,
-   and `canvasScene` (a mostly-empty scene of theirs for neutral scenes to paint on).
+   and `canvasScene` (a mostly-empty scene of theirs for neutral scenes to paint on). List any workbench sim options
+   their `SimConfig` takes through `SANDSIM_CFG` in `simOptions` (usually `[]`; see docs/extra-versions.md).
+   Another branch of an existing entrant is added the same way, with its own name, `branch` and assembly name.
 3. Copy `models/claude-code/plugin/ClaudeCode.Plugin.csproj` to
    `models/codex/plugin/Codex.Plugin.csproj`. Set `ModelName` and `AssemblyName`, then copy the
    `PackageReference`s and any special properties from their `src/SandSim.Core/SandSim.Core.csproj`.
