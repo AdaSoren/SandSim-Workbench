@@ -5,7 +5,7 @@ with a dome with atmosphere inside it, and another with an underground city."
 
 | File | What |
 | --- | --- |
-| `scenes/planet-city-atmosphere.json` | The city on the surface of a much larger planet, with open-air atmosphere above the ground. The air drains out through the grid edges (see "Atmosphere drain"). |
+| `scenes/planet-city-atmosphere.json` | The city on the surface of a much larger planet, with open-air atmosphere above the ground. It uses the ambient-air boundary (`"boundary": "ambient"`), so the air holds at rest on claude-v2-gas-leftovers; older models load it with vacuum edges and the air drains out (see "Ambient-air boundary"). |
 | `scenes/planet-city-dome.json` | The same planet and city under a ceramic dome holding air. Vacuum outside. |
 | `scenes/planet-city-underground.json` | The same planet with the city in a lined cavern full of air, 34 m under the surface. Vacuum above. |
 | `tools/planet_city_variants.py` | Generator. It reads `scenes/planet-city.json` and writes all three files. Run `python3 tools/planet_city_variants.py` to regenerate, or add `--check` to confirm the committed files match its output. |
@@ -65,10 +65,12 @@ that hold no material at that point (it replaces gas already there). So:
 The city on the surface at y 132. Air fills everything above the ground, 124 m of sky (1.27 M gas cells, 94.8 t per
 metre of depth). The pressure is 101 325 Pa at the ground and 99 870 Pa at the top edge (y 256).
 
-**Atmosphere drain (the limitation).** The grid edges are open to vacuum in the v2 models (outflow is booked), and
-the format has no closed or periodic edge. So this atmosphere starts leaving through the top and side edges at the
-first step. Measured on claude-v2-gas-leftovers, half the air is gone after about 0.45 s and over 90 % after
-1.5 s (see "Atmosphere drain" below). The buildings are sealed, so they keep their own air.
+**Ambient-air boundary ("walls made of air").** The scene has `"boundary": "ambient"`: beyond the grid edges the air
+continues at each edge cell's load state, so the open atmosphere neither drains nor moves at rest, while blasts,
+gas, debris and projectiles still leave through the edges. Below the ground the edges are closed to gas (the ground
+continues). See "Ambient-air boundary" below. Before this option the edges were vacuum and the air drained out in
+about a second (kept below as "Atmosphere drain (before the ambient boundary)"); models without the option still
+do that.
 
 ### planet-city-dome
 
@@ -84,12 +86,55 @@ lining floor. Above the vault apex are 36 m of solid ground up to the surface at
 bedrock, the 6 crust courses (30 m) and 1 m of topsoil. Air fills the cavern, hydrostatic from 101 325 Pa at the street. There is
 vacuum above the surface and 50 m of planet below the cavern.
 
+## Ambient-air boundary
+
+Jon: "for the planet-city-atmosphere box it in, can we have walls made of air so things will flow/cross, but air/gas
+won't leak out?" A solid wall would stop debris and projectiles and reflect blast waves, so the edges are made of
+air instead.
+
+**Scene field.** An optional top-level field in the v2 scene format, next to `exterior`:
+
+```json
+  "exterior": "vacuum",
+  "boundary": "ambient",
+```
+
+Absent (every other scene) or `"exterior"`: as before, everything beyond the grid edges is the `exterior` material
+(vacuum). `"ambient"`: ambient air beyond the edges. Any other value fails validation. It is a new field rather than
+a new `exterior` value because `exterior` is checked as a material name and every model reads it as one. Code:
+`SceneSpec.Boundary` / `SceneSpec.AmbientBoundary` in `src/SandSim.Harness/SceneSpec.cs` (the same file as in the
+model repo), and `ISimHarness.SupportsAmbientBoundary` (default `false`).
+
+**What it does (claude-v2-gas-leftovers, `feature/ambient-boundary`).** Every grid-edge face gets a ghost cell, fixed
+at load from the edge cell inside it:
+- *Air* where the edge cell held gas: that air at rest, at the edge cell's pressure, temperature and composition,
+  so a hydrostatic atmosphere meets a hydrostatic exterior. The face flux is a Riemann problem between the cell
+  and still ambient air: waves and gas go out (no solid-wall reflection), and a low or high pressure at the edge
+  is refilled from, or vented to, the ambient.
+- *Ground* where the edge cell held matter (the planet below y 132): the ground continues, so gas cannot pass.
+- *Vacuum* where the edge cell was empty: open to vacuum, as before.
+
+Matter is not affected. Projectiles, debris and particles that leave the grid leave the scene, booked as outflow,
+exactly as before. Mass and energy crossing an ambient face in either direction are booked as boundary exchange
+(the injected mass and energy of the audit, the same ledgers as the vacuum edge), so the audit balances. Two extra
+steps make an open atmosphere sleep, in ambient scenes under gravity only: at load the open-air rows are levelled
+into the solver's exact discrete hydrostatic balance (5.5 Pa at most here; 495 rows), and the gas sleep test
+ignores rounding-level changes (1e-6 of the pressure impulse). The thermal step no longer radiates heat to space
+out through an ambient edge. Details in the model's NOTES ("Ambient-air boundary").
+
+**Older models.** Claude Code, Claude Code v2, the float trial, Grok Build and the stub ignore the field: they load
+the scene as before, with vacuum edges, and the air drains out as in the table below. The workbench adds the load
+warning "this model has no ambient-air boundary: the grid edges are vacuum, so open air drains out" (app status
+line, `SandSim.Runner hold`). Tested: an ambient scene loads and steps on every model
+(`tests/SandSim.Workbench.Tests/AmbientBoundaryTests.cs`).
+
 ## Results
 
 Measured with `SandSim.Runner hold` (no events, scene at rest) on this laptop (16 cores, 16 GB, about 5 GB free;
 other work running), one run at a time. claude-v2-gas-leftovers is the live build of `experiment/gas-leftovers-float`
-(ad9bb6f, default gas options). claude-code-v2 is the live build of M6d. "Step" is one outer step. At dt 1 ms, a
-3 s run is 3 000 steps.
+(ad9bb6f, default gas options), except the row marked "ambient", which is the live build of `feature/ambient-boundary`
+(f26675a, 12 Dec, about 9 GB free). claude-code-v2 is the live build of M6d. "Step" is one outer step. At dt 1 ms,
+a 3 s run is 3 000 steps.
 
 | Scene | Model | Load | RSS after load | Step wall (dt) | Peak RSS (3 s) | At rest after 3 s |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -98,14 +143,27 @@ other work running), one run at a time. claude-v2-gas-leftovers is the live buil
 | planet-city-dome | Claude Code v2 | 0.6 s | 352 MB | **72 ms** (1 ms) | 3.05 GB | the same |
 | planet-city-underground | gas leftovers | 0.6 s | 294 MB | **67 ms** (1 ms) | 1.93 GB | air 100.0 % (68 062 cells, 5 113 kg/m), 0 solid cells changed, audit mass unchanged |
 | planet-city-underground | Claude Code v2 | 0.6 s | 333 MB | **74 ms** (1 ms) | 3.01 GB | the same |
-| planet-city-atmosphere | gas leftovers | 0.7 s | 323 MB | **0.93 s** (1 ms), 5–11 s (10 ms) | 0.88 GB (2.5 s) | draining, see below; 0 solid cells changed |
+| planet-city-atmosphere, **ambient** | gas leftovers (f26675a) | 0.7 s | 325 MB | **44 ms** (1 ms; 42–49 ms per 0.5 s) | 2.16 GB | **air 100.0 %** (1 268 126 cells, 94.8 t/m; ground band, top band and tower B 100.0 %), 0 condensed cells changed, audit mass unchanged; 298–448 gas tiles awake (building interiors), the sky asleep |
+| planet-city-atmosphere, vacuum edges (before) | gas leftovers (ad9bb6f) | 0.7 s | 323 MB | **0.93 s** (1 ms), 5–11 s (10 ms) | 0.88 GB (2.5 s) | draining, see below; 0 solid cells changed |
 | planet-city-atmosphere | Claude Code v2 | 0.8 s | 384 MB | 8.6–12 s (10 ms) | 0.99 GB (0.5 s) | draining at the same rate |
 
 - **Dome and cavern hold.** Over 3 s on both models, neither the dome nor the cavern lining moved a cell. The air
   mass inside stayed at 100.0 %, with no gas outside the dome or above the surface. The v2 models anchor
   undamaged structure where it stands and only check weakened structure for load, so a structure that is intact at
   load stands at rest by design. The real test of the arches would be a hit (see Questions).
-- **Speed.** The dome and cavern run at about 14 outer steps per second, roughly 70× slower than real time: 3 s of
+- **Atmosphere with ambient edges.** 3 s at 1 ms took 133 s of step wall time (mean 44 ms per step, max 1.26 s),
+  21× faster than the draining version (0.93 s per step) and about 1.6× as fast as the dome and cavern were on
+  ad9bb6f. (18b6307 ran it at 36 ms per step; f26675a steps tiles next to the sleeping sky at the finest
+  time-step level, see below, which costs about 8 ms here.) The open sky sleeps. What stays awake (346–448 of 80 000 gas tiles) is the air inside the buildings: the
+  city's air ops set 101 325 Pa at every height, which is not hydrostatic, so it keeps moving a little inside
+  the sealed rooms. Memory grows as before at rest: 2.16 GB peak RSS, 0.87 GB live after a full collect at 3 s.
+- **Blast noise in a sleeping sky (found and fixed).** The first edge-blast pictures (18b6307) showed a diamond of
+  kPa noise running ahead of the blast wave at 2.5–3 km/s. Cause: with local time stepping, a coarse gas tile put
+  its whole interval's flux into a sleeping neighbour at once, and each tile that woke next to the front did it
+  again. Fixed in f26675a (ambient scenes only): a tile next to sleeping gas steps at the finest level. In the
+  model test the disturbance 2.5 ms after a 200 kJ blast now reaches 3.58 m, the same as with the sky kept awake
+  (8.7 m before). Pictures: `edge-blast/` (fixed) and `edge-blast-18b6307/` (before), `pressure_t0.025s.png`.
+- **Speed (before the ambient boundary).** The dome and cavern run at about 14 outer steps per second, roughly 70× slower than real time: 3 s of
   sim took 3.5 minutes. That is about 9× the per-step cost of planet-city for 16× the cells, because most of the
   rock and the sealed air sleep. The atmosphere is about 13× slower again, at roughly 15 minutes of wall time per
   sim second. Its 1.27 M air cells are all moving (they are draining), so none of them sleep. On the 2× test grid
@@ -114,16 +172,22 @@ other work running), one run at a time. claude-v2-gas-leftovers is the live buil
   (Claude Code v2) for the dome and cavern. After 3 s on Claude Code v2, 1.27 GB of the managed heap was still
   live after a full collect (about 0.4 GB at load). No event was running, so this is model state, not event frames.
   It fits in this laptop's free memory one scene at a time, but not alongside other heavy jobs (see Questions).
-- **Size decision.** I kept the suggested 640 × 256 m. The dome and cavern are workable at that size. The
-  atmosphere is slow at any size, because its cost is the draining air, and halving both dimensions does not change
-  how it behaves (see the drain table). All three variants stay the same size.
+- **Size decision.** I kept the suggested 640 × 256 m (Jon, 12 Dec: keep it for now). The dome and cavern are
+  workable at that size, and with the ambient boundary so is the atmosphere.
+- **Dome and cavern sleep (finding, not changed).** The ambient work showed that air layered by gravity never went to
+  sleep in the v2 models: the gravity terms cancel only to float rounding, above the gas sleep tolerance. The fix
+  (levelling at load, a rounding floor for the sleep test) is switched on for ambient scenes only, so the dome and
+  cavern are unchanged and their air stays awake (see Questions).
 
 Images (not committed): `runner-output/planet-city-variants/<scene>-<model>/`. Each folder has the material,
-pressure and Game views, full scene and cropped to the city, at load and at the end of the run.
+pressure and Game views, full scene and cropped to the city, at load and at the end of the run. The ambient run:
+`runner-output/ambient-boundary/hold-atmosphere-gas-leftovers/`, its log next to it, and a blast near the right edge
+in `runner-output/ambient-boundary/edge-blast/` (the 18b6307 runs are kept next to them with that suffix).
 
-### Atmosphere drain
+### Atmosphere drain (before the ambient boundary)
 
-Air left in the atmosphere scene (claude-v2-gas-leftovers, dt 10 ms; dt 1 ms gives the same numbers to 4 digits).
+What happens with vacuum edges: the atmosphere scene before it had `"boundary": "ambient"`, and on any model that
+does not support the field. Air left in the atmosphere scene (claude-v2-gas-leftovers, dt 10 ms; dt 1 ms gives the same numbers to 4 digits).
 Mass is the ideal-gas sum p / (R T) over the gas cells, per metre of depth. "Ground 20 m" is the band from y 132 to
 152 across the whole width, buildings included. Claude Code v2 matched gas leftovers to 0.1 % at every report up to
 0.5 s.
@@ -145,7 +209,7 @@ The outflow is supersonic at the top and side edges, and a rarefaction runs down
 sound (343 m/s, so it crosses 124 m of sky in about 0.4 s). Half the air is gone after about 0.45 s and over 90 %
 after 1.5 s. The sealed buildings keep their air. With more headroom the column takes longer to empty, but only in
 proportion to the headroom: on the 2× grid (66 m of sky), 12.2 % was gone after 50 ms, against 6.4 % here. There is
-no scene-only way to keep an open atmosphere in place, because the format has no closed or periodic edge.
+no scene-only way to keep an open atmosphere in place with vacuum edges; that is what the ambient boundary is for.
 
 
 ## Running them
@@ -154,17 +218,17 @@ no scene-only way to keep an open atmosphere in place, because the format has no
 - Headless, at rest:
   `SandSim.Runner hold --model claude-v2-gas-leftovers --scene planet-city-dome --seconds 2 --every 0.25 --region dome=273,132,379,186 --png DIR --crop 260,110,392,190`
   (regions and crop are in scene metres; `--dt 0.01` gives the same air numbers as the model's 1 ms step, but with
-  fewer outer steps).
+  fewer outer steps). `--metric KEY` (repeatable) adds model metrics to each report row, e.g. `gas_active_tiles`,
+  `ambient_rows_levelled`, `ambient_level_max_dp_pa` on gas leftovers.
+- The atmosphere at rest, as measured above:
+  `SandSim.Runner hold --model claude-v2-gas-leftovers --scene planet-city-atmosphere --seconds 3 --every 0.5 --region ground20=0,132,640,152 --region top20=0,236,640,256 --region towerB=310,132,316,162`
 - Hits: the planet-city scenarios aim at planet-city coordinates. To use them on a variant, add (260, 100) to the
   target (260, 20 underground) and change `scene`. No scenarios ship for the variants.
 
 ## Questions for Jon
 
-1. **Open atmosphere.** It drains in about a second, whatever the headroom. Should I keep it as is (an honest
-   demonstration of the open edges), seal it with a lid and side walls (it would hold, but then it is a box, not a
-   sky), or is it time for a closed or periodic edge option in the format and the models?
-2. **Size.** 640 × 256 m runs at about 70 ms per step for the dome and cavern, and the RSS reaches 2–3 GB. Keep it,
-   or go down to 320 × 128 m (2× planet-city, about 4× cheaper) so it feels quicker in the app?
+1. ~~Open atmosphere~~: answered (12 Dec), the ambient-air boundary above.
+2. ~~Size~~: answered (12 Dec), kept at 640 × 256 m for now.
 3. **Load tests.** The v2 models treat undamaged structure as anchored, so "holds at rest" is guaranteed by design.
    Do you want scenarios that hit the dome and the cavern roof to see whether they fail realistically?
 4. **Memory growth at rest.** On Claude Code v2 the live heap grows from about 0.4 GB to 1.3 GB over 3 s with no

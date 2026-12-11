@@ -35,6 +35,7 @@ public static class Hold
         public int CropScale = 2;
         public List<Region> Regions = new();
         public double WallCapS = 0;      // stop early after this much wall time (0 = no cap)
+        public List<string> Metrics = new(); // model metric keys (ReadMetrics) to add to each report row
     }
 
     /// <summary>Gas cells (not a material that was solid or liquid at load, pressure above 0), air mass (kg per metre of depth, ideal gas p / (R T), R of air) and pressure range in a region.</summary>
@@ -51,7 +52,7 @@ public static class Hold
         var sw = Stopwatch.StartNew();
         using var m = catalog.Load(entry);
         var sim = m.Harness;
-        RunnerHost.LoadScene(sim, entry, neutral, o.Scene);
+        var report = RunnerHost.LoadScene(sim, entry, neutral, o.Scene);
         double loadS = sw.Elapsed.TotalSeconds;
         var g = sim.Grid;
         int n = g.CellCount;
@@ -63,6 +64,9 @@ public static class Hold
         Say($"== hold {entry.Name} / {o.Scene}: grid {g.Width}x{g.Height} ({n:N0} cells) @ {cell * 100:0.##} cm, dt {dt:G4} s, "
             + $"load {loadS:F1} s, RSS {Mb(rss0)} -> {Mb(rssLoad)} MB after load (GC heap {Mb(GC.GetTotalMemory(false))} MB)"
             + (entry.HasSimOptions ? $", gas options: {m.Options.ActiveLabel}" : ""));
+        var spec = RunnerHost.OfficialScenes().FirstOrDefault(s => s.Id == sim.CurrentSceneId || s.Id == o.Scene);
+        if (spec?.Boundary != null) Say($"   boundary: {spec.Boundary} ({(sim.SupportsAmbientBoundary ? "supported by this model" : "not supported: vacuum edges")})");
+        if (report != null && report.Warnings.Count > 0) Say("   load warnings: " + string.Join("; ", report.Warnings));
 
         float[] Read(OverlayKind k, float[] buf)
         {
@@ -134,7 +138,15 @@ public static class Hold
                 if (was != now || (was && mat[i] != mat0[i])) moved++;
             }
             return $"t={sim.SimTime:F3} s steps {steps} wall/step {wallPerStep * 1000:F0} ms RSS {Mb(Rss())} MB peak {Mb(Process.GetCurrentProcess().PeakWorkingSet64)} MB; "
-                 + $"solid+liquid {solid:N0} (load {solid0:N0}), condensed cells changed {moved:N0}; audit mass {sim.ReadAudit().MassKg:G9} kg; " + string.Join("; ", parts);
+                 + $"solid+liquid {solid:N0} (load {solid0:N0}), condensed cells changed {moved:N0}; audit mass {sim.ReadAudit().MassKg:G9} kg; " + string.Join("; ", parts)
+                 + MetricText();
+        }
+        string MetricText()
+        {
+            if (o.Metrics.Count == 0) return "";
+            var md = new Dictionary<string, double>();
+            sim.ReadMetrics(md);
+            return "; metrics " + string.Join(", ", o.Metrics.Select(k => $"{k} {(md.TryGetValue(k, out double v) ? v.ToString("G6", CultureInfo.InvariantCulture) : "n/a")}"));
         }
         Say("   " + Row(0, 0));
 

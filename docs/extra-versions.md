@@ -8,7 +8,7 @@
 | `claude-code` | Claude Code | `../claude-code` | `model/claude-code` | aba0a6a |
 | `claude-code-v2` | Claude Code v2 | `../claude-code-v2` | `model/claude-code-v2` | efa62bc (M6d) |
 | `claude-code-v2-float-trial` | Claude Code v2 - float trial | `../claude-code-v2` | `test/float-trial` | fa9e921 |
-| `claude-v2-gas-leftovers` | Claude Code v2 - gas leftovers (float, M6h) | `../claude-v2-gas-leftovers` | `experiment/gas-leftovers-float` | ad9bb6f (M6h) |
+| `claude-v2-gas-leftovers` | Claude Code v2 - gas leftovers (float, M6h, ambient boundary) | `../claude-v2-gas-leftovers` | `feature/ambient-boundary` | f26675a (M6h + ambient-air boundary) |
 | `grok-build` | Grok Build | `../grok-build` | `tools/grok-build` | 27363a0 |
 
 All of these build live from their branch tip (see README "How models are loaded"). Rebuild to pick up new commits, and
@@ -17,7 +17,8 @@ All of these build live from their branch tip (see README "How models are loaded
 - **float trial**: single precision on top of M6d (simulation in float, contact-normal edge fix, node totals and audit
   ledgers kept double).
 - **gas leftovers**: the gas leftovers on top of the float trial, up to M6h: persistent gas workers, gathered gas faces
-  and CPU pinning (the options below), plus jam lift.
+  and CPU pinning (the options below), plus jam lift. Since 12 Dec it builds from `feature/ambient-boundary` (M6h plus
+  the ambient-air boundary for `"boundary": "ambient"` scenes; see docs/planet-city-variants.md).
 - `experiment/gas-leftovers` is not a separate model. It points at efa62bc, the same commit as `model/claude-code-v2`.
 
 The two new models have no frozen snapshot under `models/<name>/source` (unlike the scored entrants), so they need their

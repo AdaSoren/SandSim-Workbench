@@ -87,6 +87,18 @@ public sealed class SceneSpec
     [JsonPropertyName("originYM")] public double OriginYM { get; set; }
     [JsonPropertyName("gravity")] public GravitySpec Gravity { get; set; } = new();
     [JsonPropertyName("exterior")] public string Exterior { get; set; } = "vacuum";
+    /// <summary>
+    /// Optional. What lies beyond the grid edges for gas. Absent (null) or "exterior": the exterior material (vacuum in
+    /// practice), as before. "ambient": ambient air held at each edge cell's state at load (its pressure, temperature
+    /// and species: a hydrostatic atmosphere stays hydrostatic), so air at rest neither leaks out nor sleeps less,
+    /// while waves, gas and matter still cross the edge. Edge cells holding no gas at load (vacuum) stay open to
+    /// vacuum; edge cells holding matter at load (ground cut by the edge) are closed to gas beyond them (the ground
+    /// continues). Matter leaving the grid leaves the scene either way. Models without support load the scene with
+    /// the exterior (vacuum) edges (ISimHarness.SupportsAmbientBoundary).
+    /// </summary>
+    [JsonPropertyName("boundary")] public string? Boundary { get; set; }
+    /// <summary>True when <see cref="Boundary"/> is "ambient".</summary>
+    [JsonIgnore] public bool AmbientBoundary => string.Equals(Boundary, "ambient", StringComparison.OrdinalIgnoreCase);
     [JsonPropertyName("defaultTemperatureK")] public double DefaultTemperatureK { get; set; } = 293;
     [JsonPropertyName("components")] public List<SceneComponentSpec> Components { get; set; } = new();
     [JsonPropertyName("ops")] public List<SceneOpSpec> Ops { get; set; } = new();
@@ -124,6 +136,7 @@ public sealed class SceneSpec
     public string ToJson() => JsonSerializer.Serialize(this, Json);
 
     private static readonly HashSet<string> OpNames = new(StringComparer.OrdinalIgnoreCase) { "rect", "shell", "disc", "gas" };
+    private static readonly HashSet<string> BoundaryNames = new(StringComparer.OrdinalIgnoreCase) { "exterior", "ambient" };
 
     /// <summary>Problems with the file (empty list = fine). Checks names against the fixed material list.</summary>
     public List<string> Validate()
@@ -138,6 +151,7 @@ public sealed class SceneSpec
             if (Math.Abs(HeightM / CellSizeM - Math.Round(HeightM / CellSizeM)) > 1e-6) errors.Add("heightM is not a whole number of cells");
         }
         if (V2Materials.Canonical(Exterior) == null) errors.Add($"exterior '{Exterior}' is not a required material name");
+        if (Boundary != null && !BoundaryNames.Contains(Boundary)) errors.Add($"boundary '{Boundary}' is not one of: exterior, ambient");
         var tags = new HashSet<string>(StringComparer.Ordinal);
         foreach (var c in Components)
         {

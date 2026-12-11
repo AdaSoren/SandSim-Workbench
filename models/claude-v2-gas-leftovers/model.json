@@ -1,15 +1,15 @@
 {
   "name": "claude-v2-gas-leftovers",
-  "displayName": "Claude Code v2 - gas leftovers (float, M6h)",
+  "displayName": "Claude Code v2 - gas leftovers (float, M6h, ambient boundary)",
   "harnessName": "sandsim-v2",
   "assembly": "SandSim.Model.ClaudeV2GasLeftovers",
   "harnessType": "SandSim.Core.SandSimHarness",
   "sourceRepo": "../claude-v2-gas-leftovers",
-  "branch": "experiment/gas-leftovers-float",
-  "commit": "ad9bb6fe7b2b65b867acc765f116fd3b8f8075a8",
+  "branch": "feature/ambient-boundary",
+  "commit": "f26675a4de46ab9b2b8cc4ad9c8b41a36eb689ca",
   "scoredCommit": "",
   "canvasScene": "plate",
   "workbenchScenes": [],
   "simOptions": [ "GasPool", "GasGather", "GasPinCpus" ],
-  "notes": "Gas leftovers on top of the float trial, up to M6h (branch experiment/gas-leftovers-float): persistent gas workers (GasPool), gathered gas faces (GasGather, off), CPU pinning (GasPinCpus, off), jam lift. Not a scored run. The Gas options panel sets its SANDSIM_CFG options."
+  "notes": "Gas leftovers on top of the float trial, up to M6h, plus the ambient-air boundary (branch feature/ambient-boundary, from experiment/gas-leftovers-float): persistent gas workers (GasPool), gathered gas faces (GasGather, off), CPU pinning (GasPinCpus, off), jam lift. Not a scored run. The Gas options panel sets its SANDSIM_CFG options."
 }

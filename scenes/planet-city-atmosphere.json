@@ -1,6 +1,6 @@
 {
   "id": "planet-city-atmosphere",
-  "description": "Multi-scale test (workbench scene in the official v2 format, not an official v2 scene): planet-city's city on a much larger planet, 640 x 256 m at 0.25 m base cells, uniform 9.81 m/s^2 gravity, with an outdoor atmosphere: air at 293 K above the ground, hydrostatic (p = 101325 Pa x exp(-h / 8.57 km), one gas strip per cell row, 101325 Pa at the ground, 99870 Pa at the top). LIMITATION: the grid edges are open to vacuum (outflow is booked), so this atmosphere drains out through the top and side edges from the first step; see docs/planet-city-variants.md for the measured rate. Planet: bedrock in 20 m blocks (10 courses), crust in 5 m blocks (6 courses), regolith joints and topsoil; surface at y = 132 m. City shifted by (260, 100) m.",
+  "description": "Multi-scale test (workbench scene in the official v2 format, not an official v2 scene): planet-city's city on a much larger planet, 640 x 256 m at 0.25 m base cells, uniform 9.81 m/s^2 gravity, with an outdoor atmosphere: air at 293 K above the ground, hydrostatic (p = 101325 Pa x exp(-h / 8.57 km), one gas strip per cell row, 101325 Pa at the ground, 99870 Pa at the top). Ambient-air boundary (boundary: ambient): beyond the grid edges the air continues at each edge cell's load state, so at rest it neither drains nor moves, while blasts, gas, debris and projectiles still leave through the edges; below the ground the edges are closed to gas (the ground continues). Models without the ambient boundary load it with vacuum edges and the air drains out; see docs/planet-city-variants.md. Planet: bedrock in 20 m blocks (10 courses), crust in 5 m blocks (6 courses), regolith joints and topsoil; surface at y = 132 m. City shifted by (260, 100) m.",
   "widthM": 640,
   "heightM": 256,
   "cellSizeM": 0.25,
@@ -8,6 +8,7 @@
   "originYM": 0,
   "gravity": { "kind": "uniform", "ax": 0, "ay": -9.81 },
   "exterior": "vacuum",
+  "boundary": "ambient",
   "defaultTemperatureK": 293,
   "components": [
     { "tag": "regolith" },

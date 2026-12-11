@@ -144,8 +144,8 @@ def city_span(base):
 
 
 # ---------------------------------------------------------------- variants
-def header(base, sid, description, components):
-    return {
+def header(base, sid, description, components, boundary=None):
+    h = {
         "id": sid,
         "description": description,
         "widthM": W,
@@ -155,9 +155,12 @@ def header(base, sid, description, components):
         "originYM": 0,
         "gravity": base["gravity"],
         "exterior": "vacuum",
-        "defaultTemperatureK": base["defaultTemperatureK"],
-        "components": [{"tag": t} for t in components],
     }
+    if boundary is not None:
+        h["boundary"] = boundary  # optional v2 field: "ambient" = ambient air beyond the grid edges
+    h["defaultTemperatureK"] = base["defaultTemperatureK"]
+    h["components"] = [{"tag": t} for t in components]
+    return h
 
 
 BASE_TAGS = ["regolith", "bedrock", "crust", "street", "tower_a", "tower_a_tank", "tower_b", "block_c", "block_d", "kiosks"]
@@ -176,12 +179,14 @@ def atmosphere(base):
     desc = (f"Multi-scale test (workbench scene in the official v2 format, not an official v2 scene): planet-city's city on a "
             f"much larger planet, {num(W)} x {num(H)} m at 0.25 m base cells, uniform 9.81 m/s^2 gravity, with an outdoor "
             f"atmosphere: air at 293 K above the ground, hydrostatic (p = 101325 Pa x exp(-h / 8.57 km), one gas strip per "
-            f"cell row, 101325 Pa at the ground, {num(round(pressure_at(H - SURFACE)))} Pa at the top). LIMITATION: the grid "
-            f"edges are open to vacuum (outflow is booked), so this atmosphere drains out through the top and side edges "
-            f"from the first step; see docs/planet-city-variants.md for the measured rate. Planet: bedrock in 20 m blocks "
+            f"cell row, 101325 Pa at the ground, {num(round(pressure_at(H - SURFACE)))} Pa at the top). Ambient-air boundary "
+            f"(boundary: ambient): beyond the grid edges the air continues at each edge cell's load state, so at rest "
+            f"it neither drains nor moves, while blasts, gas, debris and projectiles still leave through the edges; below "
+            f"the ground the edges are closed to gas (the ground continues). Models without the ambient boundary load it "
+            f"with vacuum edges and the air drains out; see docs/planet-city-variants.md. Planet: bedrock in 20 m blocks "
             f"(10 courses), crust in 5 m blocks (6 courses), regolith joints and topsoil; surface at y = {num(SURFACE)} m. "
             f"City shifted by ({num(CITY_DX)}, {num(dy)}) m.")
-    s = header(base, "planet-city-atmosphere", desc, BASE_TAGS)
+    s = header(base, "planet-city-atmosphere", desc, BASE_TAGS, boundary="ambient")
     s["ops"] = ops
     return s
 

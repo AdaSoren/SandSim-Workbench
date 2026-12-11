@@ -229,6 +229,16 @@ public static class SceneCatalog
     public static SceneEntry? FindForScenario(IReadOnlyList<SceneEntry> scenes, string id) =>
         scenes.FirstOrDefault(s => s.Key == SceneEntry.OfficialPrefix + id) ?? Find(scenes, id);
 
+    /// <summary>The note a model without the ambient-air boundary gets when it loads a "boundary": "ambient" scene.</summary>
+    public const string AmbientUnsupported = "this model has no ambient-air boundary: the grid edges are vacuum, so open air drains out";
+
+    /// <summary>A scene asks for ambient-air edges (SceneSpec.Boundary) but the sim does not support them: it loaded the
+    /// scene with its usual vacuum edges. Say so in the load report.</summary>
+    public static void NoteAmbient(ISimHarness sim, SceneSpec spec, SceneLoadReport report)
+    {
+        if (spec.AmbientBoundary && !sim.SupportsAmbientBoundary) report.Warnings.Add(AmbientUnsupported);
+    }
+
     /// <summary>Load a scene entry. Runs model code: call on the sim thread.</summary>
     public static SceneLoadReport? Load(ISimHarness sim, ModelEntry model, SceneEntry entry)
     {
@@ -238,9 +248,13 @@ public static class SceneCatalog
             {
                 if (!sim.TryLoadSceneSpec(entry.Official, out string? err))
                     throw new InvalidOperationException($"{model.DisplayName} could not load official scene '{entry.Id}': {err}");
-                return new SceneLoadReport { Native = true, OfficialScene = entry.Id };
+                var native = new SceneLoadReport { Native = true, OfficialScene = entry.Id };
+                NoteAmbient(sim, entry.Official, native);
+                return native;
             }
-            return SpecPainter.Apply(sim, entry.Official, model.CanvasScene ?? throw new InvalidOperationException($"{model.Name} has no canvasScene and no TryLoadSceneSpec"));
+            var painted = SpecPainter.Apply(sim, entry.Official, model.CanvasScene ?? throw new InvalidOperationException($"{model.Name} has no canvasScene and no TryLoadSceneSpec"));
+            NoteAmbient(sim, entry.Official, painted);
+            return painted;
         }
         if (entry.Neutral == null)
         {

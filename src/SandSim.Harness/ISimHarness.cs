@@ -101,6 +101,12 @@ public interface ISimHarness : IDisposable
     bool TryLoadSceneSpec(SceneSpec spec, out string? error) { error = "this sim does not implement TryLoadSceneSpec"; return false; }
 
     /// <summary>
+    /// True if the sim honours SceneSpec.Boundary = "ambient" (ambient air beyond the grid edges). A sim without it
+    /// loads such a scene with its usual (vacuum) edges, so an open atmosphere drains out; tools note this on load.
+    /// </summary>
+    bool SupportsAmbientBoundary => false;
+
+    /// <summary>
     /// Append the state of every body the sim moves as a unit: the projectile(s), rigid shards, loose
     /// crates, bodies handed to the slow layer. Reads live state. Every body listed must exist as real grid
     /// cells (BodyState.CellCount &gt; 0) and show in the BodyId overlay. Returns false if unsupported.
