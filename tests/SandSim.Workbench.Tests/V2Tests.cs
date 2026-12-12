@@ -35,13 +35,19 @@ public class SceneSpecTests
     [Fact]
     public void Scenes_use_only_the_required_material_names()
     {
+        // The required twelve, plus the optional names (glass, rp1, ...) that have a required stand-in (V2Materials.Optional).
         var allowed = new HashSet<string>(V2Materials.Required, StringComparer.Ordinal);
+        foreach (var (name, standIn) in V2Materials.Optional)
+        {
+            Assert.Contains(standIn, V2Materials.Required);
+            allowed.Add(name);
+        }
         foreach (var s in V2.Scenes)
         {
             foreach (var op in s.Ops)
             {
                 string? name = op.Op == "gas" ? op.Species : op.Material;
-                Assert.True(name != null && allowed.Contains(name), $"{s.Id}: material '{name}' is not on the required list");
+                Assert.True(name != null && allowed.Contains(name), $"{s.Id}: material '{name}' is not on the required or optional list");
             }
             Assert.Contains(s.Exterior, allowed);
         }

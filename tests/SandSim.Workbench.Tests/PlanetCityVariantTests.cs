@@ -16,7 +16,11 @@ public class PlanetCityVariantSceneTests
 {
     internal const string Atmosphere = "planet-city-atmosphere", Dome = "planet-city-dome", Underground = "planet-city-underground";
     internal static readonly string[] Ids = { Atmosphere, Dome, Underground };
-    internal const double SurfaceM = 132, DomeCx = 326, ProbeX = 321 /* between towers B and C */, DomeInnerR = 52, CaveStreetTop = 52, CaveRoofInnerTop = 96;
+    internal const double SurfaceM = 132, CityCx = 326, ProbeX = 321 /* between towers B and C */, CaveStreetTop = 52, CaveRoofInnerTop = 96;
+    /// <summary>The dome is centred 15 m left of the city (room for the lake inside it); its right wall stays 6 m from the city.</summary>
+    internal const double DomeCx = 311, DomeInnerR = 67;
+    /// <summary>The lake (atmosphere and dome): rim x 250..272, floor 3.5 m below the surface, water up to 0.5 m below it.</summary>
+    internal const double LakeX0 = 250, LakeX1 = 272, LakeWaterTop = SurfaceM - 0.5;
     internal const int WidthCells = 2560, HeightCells = 1024;
 
     internal static SceneSpec Spec(string id) => V2.Scenes.Single(s => s.Id == id);
@@ -122,6 +126,26 @@ public class PlanetCityVariantSceneTests
         AssertSealed(r);
     }
 
+    [Theory]
+    [InlineData(Atmosphere)]
+    [InlineData(Dome)]
+    public void Variant_has_a_lake_left_of_the_city_with_air_over_it(string id)
+    {
+        var s = Spec(id);
+        var r = SceneRaster.Rasterize(s);
+        int W = r.Width, H = r.Height;
+        int I(double x, double y) => Cell(W, H, s.CellSizeM, x, y);
+        int water = r.Palette.IndexOf("water");
+        double mid = (LakeX0 + LakeX1) / 2;
+        Assert.Equal(water, r.Material[I(mid, LakeWaterTop - 0.1)]);          // water just under its surface
+        Assert.Equal(water, r.Material[I(mid, SurfaceM - 3.4)]);              // and at the bottom
+        Assert.True(r.Material[I(mid, SurfaceM - 3.6)] != water);             // the bed under it
+        Assert.True(r.GasSpecies[I(mid, LakeWaterTop + 0.1)] >= 0);           // air between the water and the rim
+        Assert.True(r.Material[I(LakeX0 - 1, SurfaceM - 0.1)] != water);      // dry ground beside it
+        int cells = Enumerable.Range(0, W * H).Count(i => r.Material[i] == water);
+        Assert.InRange(cells, 700, 900);                                       // tower A's tank holds 60 of them
+    }
+
     [Fact]
     public void Underground_cavern_holds_air_under_a_thick_roof_and_is_sealed()
     {
@@ -130,13 +154,13 @@ public class PlanetCityVariantSceneTests
         int W = r.Width, H = r.Height;
         int I(double x, double y) => Cell(W, H, s.CellSizeM, x, y);
         Assert.True(r.GasSpecies[I(ProbeX, CaveStreetTop + 0.1)] >= 0);
-        Assert.True(r.GasSpecies[I(DomeCx, CaveRoofInnerTop - 0.2)] >= 0);           // under the vault apex
+        Assert.True(r.GasSpecies[I(CityCx, CaveRoofInnerTop - 0.2)] >= 0);           // under the vault apex
         Assert.True(r.GasSpecies[I(10, SurfaceM + 0.1)] < 0);                        // nothing above the surface
         Assert.DoesNotContain(Enumerable.Range(0, W), x => r.GasSpecies[I(x * s.CellSizeM + 0.1, SurfaceM + 1)] >= 0);
         // Solid from the vault apex to the surface: at least 30 m of liner, rock, crust and regolith.
         int solid = 0;
         for (double y = CaveRoofInnerTop + 0.1; y < SurfaceM; y += s.CellSizeM)
-            if (r.Material[I(DomeCx, y)] != 0) solid++;
+            if (r.Material[I(CityCx, y)] != 0) solid++;
         Assert.True(solid * s.CellSizeM >= 30, $"only {solid * s.CellSizeM} m of roof");
         Assert.True(r.ComponentInfos.Single(c => c.Tag == "cavern_liner").InitialCells > 1000);
         AssertSealed(r);
@@ -206,11 +230,12 @@ public class PlanetCityVariantModelTests
         Assert.True(sim.ReadComponentHealth(h));
         Assert.All(h, x => Assert.Equal(1.0, x.Health, 6));
 
-        const double S = PlanetCityVariantSceneTests.SurfaceM, Cx = PlanetCityVariantSceneTests.DomeCx, Px = PlanetCityVariantSceneTests.ProbeX;
+        const double S = PlanetCityVariantSceneTests.SurfaceM, Cx = PlanetCityVariantSceneTests.CityCx, Px = PlanetCityVariantSceneTests.ProbeX;
+        const double Dx = PlanetCityVariantSceneTests.DomeCx, Dr = PlanetCityVariantSceneTests.DomeInnerR;
         var (inside, outside) = id switch
         {
             PlanetCityVariantSceneTests.Atmosphere => (new[] { (10.0, S + 0.1), (Cx, S + 100), (630.0, 250.0) }, Array.Empty<(double, double)>()),
-            PlanetCityVariantSceneTests.Dome => (new[] { (Px, S + 0.1), (Cx, S + 50), (Cx - 50, S + 0.1) }, new[] { (10.0, S + 0.1), (Cx, S + 55), (Cx + 56, S + 1) }),
+            PlanetCityVariantSceneTests.Dome => (new[] { (Px, S + 0.1), (Dx, S + Dr - 2), (Dx - Dr + 2, S + 0.1) }, new[] { (10.0, S + 0.1), (Dx, S + Dr + 3), (Dx + Dr + 4, S + 1) }),
             _ => (new[] { (Px, PlanetCityVariantSceneTests.CaveStreetTop + 0.1), (Cx, 95.0), (Cx - 50, 60.0) }, new[] { (10.0, S + 0.1), (Cx, S + 1), (Cx, 200.0) }),
         };
         void CheckAir(string when)
