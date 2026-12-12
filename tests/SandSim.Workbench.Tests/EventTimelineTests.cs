@@ -89,6 +89,9 @@ public class EventTimelineTests
         Assert.True(mid.SimTime < t - 1e-12);
         var ci = mid.Inspect(mid.Grid.Width / 2, mid.Grid.Height / 2);
         Assert.Equal(mid.Grid.Width / 2, ci.X);
+        // Recorded frames keep overlays only: no contents list, so Inspect draws no Contents table.
+        Assert.Null(ci.Composition);
+        Assert.Empty(CompositionText.Rows(ci.Composition));
         // Peek at the live harness without stepping.
         double still = session.Invoke("peek", sim => sim!.SimTime).Result;
         Assert.Equal(t, still, 9);

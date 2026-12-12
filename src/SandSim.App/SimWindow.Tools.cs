@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Numerics;
 using ImGuiNET;
 
@@ -133,6 +134,32 @@ public sealed partial class SimWindow
         ImGui.Text($"Mass:       {ci.MassKg:G6} kg");
         ImGui.Text($"Damage:     {ci.Damage:G4}");
         ImGui.Text($"Velocity:   ({ci.VelocityXMs:G4}, {ci.VelocityYMs:G4}) m/s");
+        DrawCellContents(ci.Composition);
+    }
+
+    /// <summary>The cell's contents, heaviest first (only when the model reports them; recorded frames do not).</summary>
+    private static void DrawCellContents(IReadOnlyList<CellComponentInfo>? composition)
+    {
+        var rows = CompositionText.Rows(composition);
+        if (rows.Count == 0) return;
+        ImGui.Separator();
+        ImGui.Text("Contents (share of cell mass)");
+        if (!ImGui.BeginTable("cell-contents", 4, ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.SizingStretchProp))
+            return;
+        ImGui.TableSetupColumn("species", ImGuiTableColumnFlags.WidthStretch, 1.6f);
+        ImGui.TableSetupColumn("phase", ImGuiTableColumnFlags.WidthStretch, 0.8f);
+        ImGui.TableSetupColumn("kg", ImGuiTableColumnFlags.WidthStretch, 1f);
+        ImGui.TableSetupColumn("%", ImGuiTableColumnFlags.WidthStretch, 0.8f);
+        ImGui.TableHeadersRow();
+        foreach (var r in rows)
+        {
+            ImGui.TableNextRow();
+            ImGui.TableNextColumn(); ImGui.TextUnformatted(r.Name);
+            ImGui.TableNextColumn(); ImGui.TextUnformatted(r.Phase);
+            ImGui.TableNextColumn(); ImGui.TextUnformatted(r.Mass);
+            ImGui.TableNextColumn(); ImGui.TextUnformatted(r.Percent);
+        }
+        ImGui.EndTable();
     }
 
     private void DrawPaintTool()

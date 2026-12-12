@@ -65,6 +65,31 @@ public class LiveModelTests
         Assert.Equal(StepStatus.Ok, sim.Step(sim.SuggestedDt).Status);
     }
 
+    [Theory]
+    [InlineData("claude-v2-c", true)]
+    [InlineData("claude-code-v2", false)]
+    public void Inspect_lists_a_cells_contents_when_the_model_reports_them(string name, bool reports)
+    {
+        var entry = Paths.Catalog.Find(name)!;
+        using var m = Paths.Catalog.Load(entry);
+        var sim = m.Harness;
+        Assert.True(sim.TryLoadSceneSpec(V2.Scenes.Single(s => s.Id == "habitat"), out string? err), err);
+        var pressure = new float[sim.Grid.CellCount];
+        Assert.True(sim.ReadOverlay(OverlayKind.Pressure, pressure));
+        int i = Array.FindIndex(pressure, p => p > 50_000f); // a cell of cabin air
+        var ci = sim.InspectCell(i % sim.Grid.Width, i / sim.Grid.Width);
+        var rows = CompositionText.Rows(ci.Composition);
+        if (!reports)
+        {
+            Assert.Null(ci.Composition);
+            Assert.Empty(rows);
+            return;
+        }
+        Assert.Contains(rows, r => r.Name == "nitrogen" && r.Phase == "gas");
+        Assert.Equal(1.0, ci.Composition!.Sum(p => p.Fraction), 9);
+        Assert.Equal(ci.MassKg, ci.Composition!.Sum(p => p.MassKg), ci.MassKg * 1e-5);
+    }
+
     [Fact]
     public void Phase_view_reads_gas_and_liquid_from_temperature_for_the_v2_material_table()
     {
