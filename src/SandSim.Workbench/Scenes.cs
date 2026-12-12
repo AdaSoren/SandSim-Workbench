@@ -244,15 +244,19 @@ public static class SceneCatalog
     {
         if (entry.Official != null)
         {
+            // Optional materials (glass) the model lacks are replaced by their stand-in (ceramic).
+            var subs = new List<string>();
+            var spec = V2Materials.WithFallbacks(entry.Official, sim.Materials, subs);
             if (sim.SupportsSceneSpec)
             {
-                if (!sim.TryLoadSceneSpec(entry.Official, out string? err))
+                if (!sim.TryLoadSceneSpec(spec, out string? err))
                     throw new InvalidOperationException($"{model.DisplayName} could not load official scene '{entry.Id}': {err}");
                 var native = new SceneLoadReport { Native = true, OfficialScene = entry.Id };
+                foreach (var sub in subs) native.Substitutions.Add(sub);
                 NoteAmbient(sim, entry.Official, native);
                 return native;
             }
-            var painted = SpecPainter.Apply(sim, entry.Official, model.CanvasScene ?? throw new InvalidOperationException($"{model.Name} has no canvasScene and no TryLoadSceneSpec"));
+            var painted = SpecPainter.Apply(sim, spec, model.CanvasScene ?? throw new InvalidOperationException($"{model.Name} has no canvasScene and no TryLoadSceneSpec"));
             NoteAmbient(sim, entry.Official, painted);
             return painted;
         }
