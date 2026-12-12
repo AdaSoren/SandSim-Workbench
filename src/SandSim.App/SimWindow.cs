@@ -343,6 +343,16 @@ public sealed partial class SimWindow : SDL3Window
         }
         if (CompositeViews.IsComposite(_overlay))
             RenderComposite(_overlay, g, hist, frame);
+        else if (_overlay == OverlayKind.Dust && ok)
+        {
+            // Dust is see-through: the material view underneath, each dusty cell mixed toward its dust colour.
+            var mat = FrameOverlay(frame, _sim, OverlayKind.Material, _sim.MaterialField);
+            if (mat.Length >= g.CellCount)
+                OverlayColorizer.Render(OverlayKind.Material, mat[..g.CellCount], ViewMaterials, 0, 1, false, _framebuffer.Pixels);
+            else
+                OverlayColorizer.Render(OverlayKind.Dust, _field.AsSpan(0, g.CellCount), ViewMaterials, 0, 1, false, _framebuffer.Pixels);
+            OverlayColorizer.BlendDust(_field.AsSpan(0, g.CellCount), ViewMaterials, _framebuffer.Pixels);
+        }
         else
             OverlayColorizer.Render(_overlay, _field.AsSpan(0, g.CellCount), ViewMaterials, _rangeMin, _rangeMax, _useLog, _framebuffer.Pixels);
         _viewport.Upload(_framebuffer);
@@ -548,6 +558,7 @@ public sealed partial class SimWindow : SDL3Window
                 OverlayKind.Material or OverlayKind.ChunkDebug => $"material {MaterialName((int)hv)}",
                 OverlayKind.Game or OverlayKind.Phase => CompositeHover(i, frame: hist.Snapshot),
                 OverlayKind.ComponentId => $"component {(int)hv}",
+                OverlayKind.Dust => DustHover(hv),
                 _ => float.IsNaN(hv) ? $"{_overlay}: n/a" : $"{_overlay}: {hv:G5} {_sim.DescribeOverlay(_overlay).Units}",
             };
         }
@@ -558,9 +569,13 @@ public sealed partial class SimWindow : SDL3Window
             OverlayKind.Material or OverlayKind.ChunkDebug => $"material {MaterialName((int)v)}",
             OverlayKind.Game or OverlayKind.Phase => CompositeHover(i, frame: null),
             OverlayKind.ComponentId => $"component {(int)v}",
+            OverlayKind.Dust => DustHover(v),
             _ => float.IsNaN(v) ? $"{_overlay}: n/a" : $"{_overlay}: {v:G5} {_sim.DescribeOverlay(_overlay).Units}",
         };
     }
+
+    private string DustHover(float v) =>
+        v > 0 ? $"dust {MaterialName((int)v)} ~{OverlayColorizer.DustConcentration(v):G2} kg/m^3" : "no dust";
 
     private string CompositeHover(int i, FrameSnapshot? frame)
     {

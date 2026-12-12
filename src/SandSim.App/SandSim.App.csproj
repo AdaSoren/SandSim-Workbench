@@ -21,7 +21,9 @@
     </Reference>
   </ItemGroup>
   <ItemGroup>
-    <!-- Build the model plugins with the app. They are loaded at run time from models/<name>/plugin/bin, never referenced. -->
-    <ProjectReference Include="..\..\models\*\plugin\*.Plugin.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <!-- Build the model plugins with the app. They are loaded at run time from models/<name>/plugin/bin, never referenced.
+         A plugin that is not listed in SandSim.Workbench.sln would otherwise get no configuration from the solution and
+         build as Debug even under -c Release; SetConfiguration passes the app's configuration through. -->
+    <ProjectReference Include="..\..\models\*\plugin\*.Plugin.csproj" ReferenceOutputAssembly="false" Private="false" SetConfiguration="Configuration=$(Configuration)" />
   </ItemGroup>
 </Project>

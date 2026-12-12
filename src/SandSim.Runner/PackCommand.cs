@@ -224,6 +224,13 @@ public static class PackCommand
             return true;
         }
         if (!f.TryOverlay(kind, out var data)) return false;
+        if (kind == OverlayKind.Dust && f.TryOverlay(OverlayKind.Material, out var under) && under.Length >= data.Length)
+        {
+            // dust is see-through: material view underneath, dust blended over it
+            OverlayColorizer.Render(OverlayKind.Material, under.AsSpan(0, data.Length), materials, 0, 1, false, rgba);
+            OverlayColorizer.BlendDust(data, materials, rgba);
+            return true;
+        }
         var (mn, mx, lg) = OverlayColorizer.DefaultRange(kind);
         OverlayColorizer.Render(kind, data, materials, mn, mx, lg, rgba);
         return true;

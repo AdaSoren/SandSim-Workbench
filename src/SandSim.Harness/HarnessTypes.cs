@@ -45,6 +45,10 @@ public enum OverlayKind
     /// <summary>Workbench-only composite view (no model implements it): solids full material colour, liquids blue-tinted,
     /// gas as faint sparse dots, cells whose phase changed since the previous step highlighted.</summary>
     Phase = 10,
+    /// <summary>Suspended dust and smoke, drawn translucently over the material view. Packed per cell: whole part =
+    /// material id of the dominant dust, fraction = opacity from the dust concentration (see OverlayColorizer.EncodeDust).
+    /// 0 = no dust.</summary>
+    Dust = 11,
 }
 
 /// <summary>Kinds of outline returned by <see cref="ISimHarness.ReadDebugRects"/>.</summary>

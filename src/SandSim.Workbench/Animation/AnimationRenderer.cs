@@ -236,7 +236,13 @@ public sealed class AnimationRenderer
             var src = CompositeViews.IsComposite(kind) ? OverlayKind.Material : kind;
             if (!f.TryOverlay(src, out var data) || data.Length < n) { src = OverlayKind.Material; f.TryOverlay(src, out data); }
             var (dmin, dmax, dlog) = OverlayColorizer.DefaultRange(src);
-            if (data != null && data.Length >= n)
+            if (src == OverlayKind.Dust && data != null && data.Length >= n && f.TryOverlay(OverlayKind.Material, out var under) && under.Length >= n)
+            {
+                // dust is see-through: material view underneath, dust blended over it
+                OverlayColorizer.Render(OverlayKind.Material, under.AsSpan(0, n), _materials, 0, 1, false, rgba);
+                OverlayColorizer.BlendDust(data.AsSpan(0, n), _materials, rgba);
+            }
+            else if (data != null && data.Length >= n)
                 OverlayColorizer.Render(src, data.AsSpan(0, n), _materials, r.RangeMin ?? dmin, r.RangeMax ?? dmax, r.LogScale ?? dlog, rgba);
         }
         _gridCache[index] = rgba;
