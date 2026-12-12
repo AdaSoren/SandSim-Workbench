@@ -21,7 +21,7 @@ using SandSim.Core.Harness;
 /// </summary>
 public sealed partial class SimWindow : SDL3Window
 {
-    private enum Tool { Inspect, Brush, Aim }
+    private enum Tool { Inspect, Brush, Aim, Spark }
 
     private static readonly OverlayKind[] AllOverlays = (OverlayKind[])Enum.GetValues(typeof(OverlayKind));
 
@@ -520,6 +520,14 @@ public sealed partial class SimWindow : SDL3Window
                 }
                 else _lastBrushCell = null;
                 break;
+            case Tool.Spark:
+                if (_hoverCell is { } sc && ViewedFrame == null && ViewedTimelineFrame == null && (ImGui.IsMouseDown(ImGuiMouseButton.Left) || ImGui.IsMouseClicked(ImGuiMouseButton.Left)))
+                {
+                    if (_lastBrushCell != sc || ImGui.IsMouseClicked(ImGuiMouseButton.Left)) ApplySpark(sc.X, sc.Y);
+                    _lastBrushCell = sc;
+                }
+                else _lastBrushCell = null;
+                break;
             case Tool.Aim:
                 if (ViewedTimelineFrame != null) break;
                 if (ImGui.IsMouseClicked(ImGuiMouseButton.Left))
@@ -657,11 +665,28 @@ public sealed partial class SimWindow : SDL3Window
         if (_selectedCell is { } s)
             dl.AddRect(CellToScreen(s.X, s.Y), CellToScreen(s.X + 1, s.Y + 1), Col(255, 255, 255), 0, ImDrawFlags.None, 2f);
 
-        if (_tool == Tool.Brush && _hoverCell is { } h)
+        if (_tool is Tool.Brush or Tool.Spark && _hoverCell is { } h)
         {
             var c = CellToScreen(h.X + 0.5, h.Y + 0.5);
-            float rad = (_brushRadius + 0.5f) * d.Z / ViewGrid.Width;
-            dl.AddCircle(c, Math.Max(rad, 2f), Col(255, 255, 255, 180), 32, 1.5f);
+            float rad = ((_tool == Tool.Spark ? _sparkRadius : _brushRadius) + 0.5f) * d.Z / ViewGrid.Width;
+            dl.AddCircle(c, Math.Max(rad, 2f), _tool == Tool.Spark ? Col(255, 200, 60, 220) : Col(255, 255, 255, 180), 32, 1.5f);
+            dl.AddText(c + new Vector2(Math.Max(rad, 2f) + 4, -6), Col(230, 230, 230, 220), BrushReadout());
+        }
+
+        // Spark glow: cells lit by the Spark tool in the last ~0.2 s of sim time, drawn bright over the live
+        // Material / Game / Phase views (a plain overlay; the sim keeps the list).
+        if (histOverlay == null && frame == null && _overlay is OverlayKind.Material or OverlayKind.Game or OverlayKind.Phase && _sim.SparkCells.Length > 0)
+        {
+            int gw = Math.Max(1, _sim.Grid.Width);
+            foreach (int sc in _sim.SparkCells)
+            {
+                int sx = sc % gw, sy = sc / gw;
+                var a0 = CellToScreen(sx, sy);
+                var a1 = CellToScreen(sx + 1, sy + 1);
+                dl.AddRectFilled(a0, a1, Col(255, 236, 140, 230));
+                var mid = (a0 + a1) * 0.5f;
+                dl.AddCircle(mid, Math.Max(3f, (a1.X - a0.X) * 1.5f), Col(255, 170, 40, 160), 12, 1.5f);
+            }
         }
 
         // The launch preview is the spec being edited, not the launched projectile: only on the live view.
@@ -675,7 +700,7 @@ public sealed partial class SimWindow : SDL3Window
             ? $"{(_pkg != null ? $"PACKAGE {System.IO.Path.GetFileName(_pkgFile)} (read-only)" : "TIMELINE")}  {histOverlay.KindLabel}  t = {histOverlay.SimTime:G6} s  ({Math.Clamp(_timelineIndex, 0, Math.Max(0, TimelineFrames.Length - 1)) + 1}/{TimelineFrames.Length})"
             : frame != null
             ? $"VIEWING event {_viewEventId} {_viewWhich.ToString().ToUpperInvariant()} frame at t = {frame.SimTime:G6} s"
-            : $"LIVE  t = {_sim.SimTime:G6} s";
+            : $"LIVE  t = {_sim.SimTime:G6} s   {GravityText.Describe(_sim.Gravity)}";
         dl.AddText(new Vector2(d.X + 6, d.Y + 4), histOverlay != null || frame != null ? Col(255, 120, 220) : Col(220, 220, 220), label);
     }
 
@@ -739,6 +764,7 @@ public sealed partial class SimWindow : SDL3Window
 
         ImGui.Separator();
         ImGui.Text($"Sim time:  {_sim.SimTime:G8} s");
+        ImGui.TextDisabled(GravityText.Describe(_sim.Gravity));
         ImGui.Text($"Wall time: {_wall.Elapsed.TotalSeconds - _wallAtLoad:F1} s since load");
         ImGui.Text($"Last step: {_sim.LastStep.SubSteps} sub-steps, min dt {_sim.LastStep.MinDtS:G4} s, {_sim.LastStepWallS * 1000:F0} ms wall");
         if (_sim.Counters is { Available: true, Last: { } cs })

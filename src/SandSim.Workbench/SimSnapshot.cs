@@ -56,6 +56,12 @@ public sealed class SimSnapshot
     /// <summary>Components of the loaded scene and their health (empty for sims without components).</summary>
     public IReadOnlyList<ComponentInfo> Components { get; init; } = Array.Empty<ComponentInfo>();
     public IReadOnlyList<ComponentHealth> Health { get; init; } = Array.Empty<ComponentHealth>();
+    /// <summary>Brush: the placement PaintPlacement.Auto gives each material (index = position in Materials).</summary>
+    public PaintPlacement[] AutoPlacement { get; init; } = Array.Empty<PaintPlacement>();
+    /// <summary>View-grid cells (y * Width + x) glowing from a Spark paint (ISimHarness.ReadSparkCells).</summary>
+    public int[] SparkCells { get; init; } = Array.Empty<int>();
+    /// <summary>Gravity of the loaded scene (from the sim, else the official scene spec); null if unknown.</summary>
+    public GravitySpec? Gravity { get; init; }
     public StepResult LastStep { get; init; }
     public double LastStepWallS { get; init; }
     /// <summary>Hardware counters (cache misses etc.) per sim step; <see cref="CounterStatus.Off"/> unless turned on.</summary>

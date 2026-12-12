@@ -158,6 +158,11 @@ public static class PackCommand
         var pkg = SimPackage.Load(path);
         log.WriteLine($"{Path.GetFullPath(path)}: {new FileInfo(path).Length / (1024.0 * 1024.0):F2} MB");
         PrintInfo(pkg.Manifest, pkg.Frames, log);
+        if (pkg.SceneJson != null)
+        {
+            try { log.WriteLine(SandSim.Workbench.GravityText.Describe(SceneSpec.Parse(pkg.SceneJson).Gravity)); }
+            catch (Exception) { log.WriteLine("gravity: scene.json is not an official scene spec"); }
+        }
         if (pkg.Animation is { } a) log.WriteLine($"animation: '{a.Name}' preset {a.Preset}, {a.Keys.Count} keys, {a.Render.Width}x{a.Render.Height} @ {a.Render.Fps} fps");
         return 0;
     }

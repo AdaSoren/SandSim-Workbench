@@ -886,6 +886,12 @@ public sealed class SimSession : IDisposable
             if (!sim.ReadBodies(bodies)) bodies.Clear();
             var health = new List<ComponentHealth>();
             if (!sim.ReadComponentHealth(health)) health.Clear();
+            // Brush: what Auto means for each material; spark cells still glowing; the scene gravity.
+            var autoPlace = new PaintPlacement[sim.Materials.Count];
+            for (int k = 0; k < autoPlace.Length; k++) autoPlace[k] = sim.ResolvePlacement(sim.Materials[k].Id, PaintPlacement.Auto);
+            var sparks = new List<int>();
+            if (!sim.ReadSparkCells(sparks)) sparks.Clear();
+            var gravity = sim.Gravity ?? _officialScenes.FirstOrDefault(x => x.Id == sim.CurrentSceneId)?.Gravity;
 
             (int X, int Y)? sel;
             (int Id, EventFrameWhich Which)? view;
@@ -936,6 +942,9 @@ public sealed class SimSession : IDisposable
                 Bodies = bodies,
                 Components = sim.Components.ToArray(),
                 Health = health,
+                AutoPlacement = autoPlace,
+                SparkCells = sparks.ToArray(),
+                Gravity = gravity,
                 LastStep = _lastStep,
                 LastStepWallS = _lastStepWall,
                 Counters = counters,

@@ -16,6 +16,12 @@ public sealed partial class SimWindow
     private int _brushMaterial = 1;
     private int _brushRadius = 3;
     private float _brushDeltaK = 100f;
+    private int _brushPlace;             // 0 Auto, 1 Solid, 2 Loose, 3 Dust
+    private float _brushDustKgM3 = 0.5f;
+    private int _sparkRadius = 1;
+    private float _sparkK = 1400f;
+    private static readonly string[] PlaceNames = { "Auto", "Solid", "Loose", "Dust" };
+    private static readonly PaintPlacement[] PlaceValues = { PaintPlacement.Auto, PaintPlacement.Solid, PaintPlacement.Loose, PaintPlacement.Dust };
 
     // ------------------------------------------------------- overlay + legend
 
@@ -186,7 +192,9 @@ public sealed partial class SimWindow
         int t = (int)_tool;
         ImGui.RadioButton("Inspect", ref t, 0); ImGui.SameLine();
         ImGui.RadioButton("Brush", ref t, 1); ImGui.SameLine();
-        ImGui.RadioButton("Aim launcher", ref t, 2);
+        ImGui.RadioButton("Aim launcher", ref t, 2); ImGui.SameLine();
+        ImGui.RadioButton("Spark", ref t, 3);
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Click or drag to strike a spark: a small hot spot (spark temperature) that lights fuel\n(dust clouds, fuel gas and vapour, wood) where there is oxygen. Booked as injected heat.");
         _tool = (Tool)t;
 
         if (ImGui.BeginTabBar("tools"))
@@ -242,8 +250,23 @@ public sealed partial class SimWindow
                     _brushMaterial = Math.Clamp(_brushMaterial, 0, names.Length - 1);
                     ImGui.Combo("Paint material", ref _brushMaterial, names, names.Length);
                 }
+                if (_brushMode == 0)
+                {
+                    ImGui.SetNextItemWidth(120);
+                    ImGui.Combo("Placement", ref _brushPlace, PlaceNames, PlaceNames.Length);
+                    if (ImGui.IsItemHovered())
+                        ImGui.SetTooltip("Auto: dust / soot / smoke materials as suspended dust, liquids and gases as they are,\neverything else as solid structure.\nSolid: bonded, anchored structure (a powder material still goes in as dust).\nLoose: unbonded grains (powder, rubble) that fall and pile up; liquids and gases as they are.\nDust: the material's dust hanging in the air of each cell (no pressure); it settles slowly.");
+                    ImGui.SameLine();
+                    ImGui.TextDisabled("-> " + BrushReadout());
+                    if (EffectivePlacement() == PaintPlacement.Dust)
+                        ImGui.DragFloat("Dust per stroke (kg/m^3)", ref _brushDustKgM3, 0.01f, 0.001f, 50f, "%.3f");
+                }
                 ImGui.SliderInt("Radius (cells)", ref _brushRadius, 0, 64);
                 ImGui.DragFloat("Heat dT (K)", ref _brushDeltaK, 5f, -5000f, 50000f, "%.1f");
+                ImGui.Separator();
+                ImGui.Text("Spark tool");
+                ImGui.SliderInt("Spark radius (cells)", ref _sparkRadius, 0, 8);
+                ImGui.DragFloat("Spark temperature (K)", ref _sparkK, 10f, 800f, 4000f, "%.0f");
                 ImGui.TextWrapped("Select the Brush tool, then left-drag on the view. Brush edits are booked as injected mass/energy in the audit. Strokes are queued to the sim thread, so a busy sim applies them later.");
                 ImGui.EndTabItem();
             }
@@ -260,11 +283,42 @@ public sealed partial class SimWindow
         return names;
     }
 
+    private int BrushMaterialId() => _sim.Materials.Count > 0 ? _sim.Materials[Math.Clamp(_brushMaterial, 0, _sim.Materials.Count - 1)].Id : 0;
+
+    /// <summary>The placement the next material stroke uses (Auto resolved by the model, from the latest snapshot).</summary>
+    private PaintPlacement EffectivePlacement()
+    {
+        var p = PlaceValues[Math.Clamp(_brushPlace, 0, PlaceValues.Length - 1)];
+        if (p != PaintPlacement.Auto) return p;
+        int k = Math.Clamp(_brushMaterial, 0, Math.Max(0, _sim.Materials.Count - 1));
+        return k < _sim.AutoPlacement.Length ? _sim.AutoPlacement[k] : PaintPlacement.Solid;
+    }
+
+    /// <summary>Short text next to the brush: what a stroke does now.</summary>
+    private string BrushReadout()
+    {
+        if (_tool == Tool.Spark) return $"spark {_sparkK:0} K, r {_sparkRadius}";
+        switch (_brushMode)
+        {
+            case 0:
+            {
+                string name = _sim.Materials.Count > 0 ? _sim.Materials[Math.Clamp(_brushMaterial, 0, _sim.Materials.Count - 1)].Name : "?";
+                var p = EffectivePlacement();
+                string mode = p.ToString().ToLowerInvariant() + (_brushPlace == 0 ? " (auto)" : "");
+                return p == PaintPlacement.Dust ? $"{name}: {mode}, {_brushDustKgM3:G3} kg/m^3" : $"{name}: {mode}";
+            }
+            case 1: return $"heat {_brushDeltaK:+0;-0} K";
+            default: return "vacuum";
+        }
+    }
+
+    private void ApplySpark(int x, int y) => _session.Paint(PaintOp.Spark(x, y, _sparkRadius, _sparkK));
+
     private void ApplyBrush(int x, int y)
     {
         PaintOp op = _brushMode switch
         {
-            0 => PaintOp.Material(x, y, _brushRadius, _sim.Materials.Count > 0 ? _sim.Materials[Math.Clamp(_brushMaterial, 0, _sim.Materials.Count - 1)].Id : 0),
+            0 => PaintOp.Material(x, y, _brushRadius, BrushMaterialId(), placement: PlaceValues[Math.Clamp(_brushPlace, 0, PlaceValues.Length - 1)]) with { DustKgM3 = _brushDustKgM3 },
             1 => PaintOp.Heat(x, y, _brushRadius, _brushDeltaK),
             _ => PaintOp.Vacuum(x, y, _brushRadius),
         };

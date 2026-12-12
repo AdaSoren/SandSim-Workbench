@@ -5,7 +5,7 @@
   "assembly": "SandSim.Model.ClaudeV2C",
   "harnessType": "SandSim.Core.SandSimHarness",
   "sourceRepo": "../claude-v2-c",
-  "branch": "feature/dust-smoke",
+  "branch": "feature/sandbox-fixes-and-fuels",
   "commit": "",
   "scoredCommit": "",
   "canvasScene": "plate",
