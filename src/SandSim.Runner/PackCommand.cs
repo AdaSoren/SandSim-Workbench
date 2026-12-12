@@ -193,7 +193,7 @@ public static class PackCommand
     /// replay failed, 3 = no journal.
     /// </summary>
     public static int Replay(ModelCatalog catalog, IReadOnlyList<WorkbenchScene> neutral, string path, string? model, string? outPath, string? pngDir,
-        IReadOnlyList<OverlayKind> overlays, int scale, TextWriter log)
+        IReadOnlyList<OverlayKind> overlays, int scale, TextWriter log, int memoryMb = 0)
     {
         var pkg = SimPackage.Load(path);
         if (pkg.Journal is not { } j) { log.WriteLine($"{path}: no journal to replay (older package, or nothing was done in the session)."); return 3; }
@@ -203,7 +203,11 @@ public static class PackCommand
         var st = pkg.Manifest.Settings;
         if (st.EventFrameStepS > 0) s.EventFrameStep = st.EventFrameStepS;
         if (st.FrameBudget > 0) s.Timeline.FrameBudget = st.FrameBudget;
-        if (st.MemoryBudgetBytes > 0) s.Timeline.MemoryBudgetBytes = st.MemoryBudgetBytes;
+        // The memory cap only decides which frames are kept, never the steps (the journal has them). The old fixed 256 MB
+        // default is taken as "the default" (now sized to the machine); --mem-mb overrides.
+        if (memoryMb > 0) s.Timeline.MemoryBudgetBytes = (long)memoryMb * 1024 * 1024;
+        else if (st.MemoryBudgetBytes > 0 && st.MemoryBudgetBytes != EventTimeline.LegacyMemoryBudgetBytes) s.Timeline.MemoryBudgetBytes = st.MemoryBudgetBytes;
+        log.WriteLine($"timeline: budget {s.Timeline.FrameBudget} frames / {s.Timeline.MemoryBudgetBytes / (1024 * 1024)} MB (recorded with {st.MemoryBudgetBytes / (1024 * 1024)} MB)");
         s.ApproachCellsPerFrame = st.ApproachCellsPerFrame;
         if (st.ImpactFineSpanS is double isp) s.ImpactFineSpanS = isp;
         if (st.ImpactEaseFactor is double ie) s.ImpactEaseFactor = ie;
@@ -278,6 +282,30 @@ public static class PackCommand
     }
 
     /// <summary>Phase table for a package's materials (materials.json of the recorded model when it is installed, else guessed from names).</summary>
+    /// <summary>
+    /// <c>pack anim</c>: render a package's recording (its frames and tracks) as an animation, from its stored spec, or
+    /// <c>--spec</c>, with optional overrides; same export and stills as <c>anim</c>.
+    /// </summary>
+    public static int Anim(ModelCatalog catalog, string path, AnimCommand.Options o, int? width, int? height, int? fps, TextWriter log)
+    {
+        var pkg = SimPackage.Load(path);
+        log.WriteLine($"{Path.GetFileName(path)}: {pkg.Frames.Count} frames, {pkg.Tracks.Count} tracks, grid {pkg.Grid.Width}x{pkg.Grid.Height}; spec from {(o.SpecPath ?? (pkg.Animation != null ? "the package" : "defaults"))}");
+        if (pkg.Frames.Count == 0) return 3;
+        var spec = o.SpecPath != null ? AnimationSpec.Load(o.SpecPath) : pkg.Animation?.Clone() ?? new AnimationSpec();
+        if (!string.IsNullOrWhiteSpace(o.Name)) spec.Name = o.Name;
+        if (width is int w) spec.Render.Width = w;
+        if (height is int h) spec.Render.Height = h;
+        if (fps is int f) spec.Render.Fps = f;
+        if (o.Interp != null) spec.Render.Interpolation = Enum.Parse<FrameInterpolation>(o.Interp, ignoreCase: true);
+        if (o.Preset != null) spec.Preset = o.Preset.Trim().ToLowerInvariant();
+        AnimCommand.ApplyCrop(spec, o.Crop);
+        spec.Model ??= pkg.Manifest.ModelDisplayName ?? pkg.Manifest.Model;
+        spec.Scene ??= pkg.Manifest.SceneId;
+        spec.Normalise();
+        var (_, result) = AnimCommand.RenderOne(spec, pkg.Frames, pkg.Tracks, pkg.LaunchedEventIds, pkg.Materials, PhasesFor(pkg, catalog), o.Out, o, log);
+        return result.Ok ? 0 : 4;
+    }
+
     public static MaterialPhaseTable PhasesFor(SimPackage pkg, ModelCatalog? catalog) =>
         MaterialPhaseTable.For(pkg.Manifest.Model is { } m ? catalog?.Find(m) : null, pkg.Materials);
 

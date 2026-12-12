@@ -28,6 +28,10 @@ public enum CropMode
     Event = 1,
     /// <summary><see cref="AnimationRenderOptions.CropX"/> .. in cells.</summary>
     Manual = 2,
+    /// <summary>The bounding box of the ship (non-empty, non-gas cells at the start of the clip) plus a margin, fitted to the output aspect. Whole grid if there is none.</summary>
+    Ship = 3,
+    /// <summary>The main view's pan and zoom when it was captured, stored as <see cref="AnimationRenderOptions.CropX"/> .. in cells (like manual).</summary>
+    View = 4,
 }
 
 /// <summary>What is drawn on top of the cells. Every effect can be switched off.</summary>
@@ -71,6 +75,8 @@ public sealed class AnimationRenderOptions
     public CropMode Crop { get; set; } = CropMode.Event;
     /// <summary>Margin around the event crop, as a fraction of the crop size (min 8 cells).</summary>
     public double CropMargin { get; set; } = 0.35;
+    /// <summary>Margin around the whole-ship crop, as a fraction of the ship's size (min 8 cells).</summary>
+    public double ShipMargin { get; set; } = 0.04;
     public int CropX { get; set; }
     public int CropY { get; set; }
     public int CropW { get; set; }
@@ -80,6 +86,54 @@ public sealed class AnimationRenderOptions
     public double? RangeMax { get; set; }
     public bool? LogScale { get; set; }
     public AnimationEffects Effects { get; set; } = new();
+
+    /// <summary>
+    /// Cells visible in a viewport: the grid is drawn into <paramref name="destX"/>, <paramref name="destY"/>,
+    /// <paramref name="destW"/> x <paramref name="destH"/> window pixels (zoom and pan included) and the window shows
+    /// 0..<paramref name="viewW"/> x 0..<paramref name="viewH"/>. Clamped to the grid; whole grid if nothing is visible.
+    /// </summary>
+    public static (int X, int Y, int W, int H) VisibleCells(double destX, double destY, double destW, double destH, double viewW, double viewH, int gridW, int gridH)
+    {
+        if (!(destW > 0) || !(destH > 0) || gridW <= 0 || gridH <= 0) return (0, 0, Math.Max(1, gridW), Math.Max(1, gridH));
+        double cx0 = (0 - destX) / destW * gridW, cx1 = (viewW - destX) / destW * gridW;
+        double cy0 = (0 - destY) / destH * gridH, cy1 = (viewH - destY) / destH * gridH;
+        int x0 = Math.Clamp((int)Math.Floor(cx0 + 1e-9), 0, gridW - 1), x1 = Math.Clamp((int)Math.Ceiling(cx1 - 1e-9), 1, gridW);
+        int y0 = Math.Clamp((int)Math.Floor(cy0 + 1e-9), 0, gridH - 1), y1 = Math.Clamp((int)Math.Ceiling(cy1 - 1e-9), 1, gridH);
+        if (x1 <= x0 || y1 <= y0) return (0, 0, gridW, gridH);
+        return (x0, y0, x1 - x0, y1 - y0);
+    }
+
+    /// <summary>Frame the "current view": <see cref="CropMode.View"/> with the given cell rectangle stored like a manual crop.</summary>
+    public void CaptureView((int X, int Y, int W, int H) cells)
+    {
+        Crop = CropMode.View;
+        (CropX, CropY, CropW, CropH) = cells;
+    }
+
+    /// <summary>
+    /// Parse a crop option: "full", "event", "ship", "x,y,w,h" (manual cells) or "view:x,y,w,h" (a captured view).
+    /// Returns false on anything else.
+    /// </summary>
+    public bool TryApplyCrop(string text)
+    {
+        string t = text.Trim().ToLowerInvariant();
+        switch (t)
+        {
+            case "full": case "grid": case "whole-grid": Crop = CropMode.Full; return true;
+            case "event": case "events": Crop = CropMode.Event; return true;
+            case "ship": case "whole-ship": Crop = CropMode.Ship; return true;
+        }
+        bool view = t.StartsWith("view:", StringComparison.Ordinal);
+        var parts = (view ? t[5..] : t).Split(',', StringSplitOptions.TrimEntries);
+        if (parts.Length != 4) return false;
+        var v = new int[4];
+        for (int i = 0; i < 4; i++)
+            if (!int.TryParse(parts[i], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out v[i])) return false;
+        if (v[2] <= 0 || v[3] <= 0) return false;
+        Crop = view ? CropMode.View : CropMode.Manual;
+        (CropX, CropY, CropW, CropH) = (v[0], v[1], v[2], v[3]);
+        return true;
+    }
 }
 
 public sealed class AnimationOutputOptions
@@ -212,6 +266,8 @@ public sealed class AnimationSpec
         Render.Width = Math.Clamp(Render.Width, 16, 7680) & ~1; // even sizes: yuv420p needs them
         Render.Height = Math.Clamp(Render.Height, 16, 4320) & ~1;
         Render.Fps = Math.Clamp(Render.Fps, 1, 120);
+        if (!Enum.IsDefined(Render.Crop)) Render.Crop = CropMode.Event;
+        if (!(Render.ShipMargin >= 0) || !double.IsFinite(Render.ShipMargin)) Render.ShipMargin = 0.04;
         if (!(LeadS >= 0)) LeadS = 0;
         if (!(TailS >= 0)) TailS = 0;
     }

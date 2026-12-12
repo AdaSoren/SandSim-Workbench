@@ -693,8 +693,29 @@ public sealed partial class SimWindow
         if (ImGui.IsItemHovered()) ImGui.SetTooltip("Hold shows the last recorded frame (exactly what was recorded); blend cross-fades cells and moves bodies smoothly; nearest snaps.");
         int crop = (int)r.Crop;
         ImGui.SetNextItemWidth(160);
-        if (ImGui.Combo("Framing", ref crop, new[] { "whole grid", "around the events", "manual (cells)" }, 3)) { r.Crop = (CropMode)crop; MarkAnim(); }
-        if (r.Crop == CropMode.Manual)
+        if (ImGui.Combo("Framing", ref crop, FramingNames, FramingNames.Length))
+        {
+            r.Crop = (CropMode)crop;
+            if (r.Crop == CropMode.View) r.CaptureView(CurrentViewCells());
+            MarkAnim();
+        }
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("whole grid: everything; around the events: the event outlines, projectile paths and changed cells plus a margin;\n" +
+                             "manual: a cell rectangle; whole ship: the ship's solid and liquid cells plus a small margin;\n" +
+                             "current view: what the main view shows now (pan and zoom), stored as a cell rectangle.");
+        if (r.Crop == CropMode.View)
+        {
+            ImGui.TextDisabled($"view cells x {r.CropX}, y {r.CropY}, {r.CropW} x {r.CropH}");
+            ImGui.SameLine();
+            if (ImGui.SmallButton("Capture current view")) { r.CaptureView(CurrentViewCells()); MarkAnim(); }
+        }
+        else if (r.Crop == CropMode.Ship)
+        {
+            float m = (float)r.ShipMargin;
+            ImGui.SetNextItemWidth(160);
+            if (ImGui.SliderFloat("Margin##ship", ref m, 0f, 0.5f, "%.2f")) { r.ShipMargin = m; MarkAnim(); }
+        }
+        else if (r.Crop == CropMode.Manual)
         {
             int[] v = { r.CropX, r.CropY, r.CropW, r.CropH };
             ImGui.SetNextItemWidth(260);
@@ -724,6 +745,17 @@ public sealed partial class SimWindow
         ImGui.SetNextItemWidth(160);
         if (ImGui.SliderFloat("Tint strength", ref ts, 0f, 1f, "%.2f")) { fx.TintStrength = ts; ch = true; }
         if (ch) MarkAnim();
+    }
+
+    /// <summary>Framing combo labels, in <see cref="CropMode"/> order.</summary>
+    private static readonly string[] FramingNames = { "whole grid", "around the events", "manual (cells)", "whole ship", "current view" };
+
+    /// <summary>The cells the main view shows right now (its pan and zoom), clamped to the grid.</summary>
+    private (int X, int Y, int W, int H) CurrentViewCells()
+    {
+        var d = Dest;
+        var g = ViewGrid;
+        return AnimationRenderOptions.VisibleCells(d.X, d.Y, d.Z, d.W, Width, Height, g.Width, g.Height);
     }
 
     private static bool Toggle(string label, bool value, Action<bool> set)

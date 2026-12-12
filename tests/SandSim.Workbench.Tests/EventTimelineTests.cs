@@ -47,7 +47,9 @@ public class EventTimelineTests
         Assert.True(frames[0].SimTime <= frames[^1].SimTime);
         Assert.Contains(OverlayKind.Material, frames[1].Snapshot.Overlays.Keys);
         Assert.True(frames.Sum(f => f.Bytes) > 0);
-        Assert.Equal(session.Timeline.BytesUsed, frames.Sum(f => f.Bytes));
+        // Unchanged overlays are shared between frames and counted once.
+        Assert.Equal(session.Timeline.BytesUsed, TimelineFrame.DistinctBytes(frames));
+        Assert.True(session.Timeline.BytesUsed <= frames.Sum(f => f.Bytes));
         Assert.False(session.Timeline.Recording);
         // Event states were stored on the frames themselves.
         Assert.Contains(frames, f => f.Events.Any(e => e.State is EventState.Pending or EventState.Running));

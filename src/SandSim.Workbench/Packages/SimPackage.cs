@@ -332,6 +332,7 @@ public sealed class SimPackage
     {
         var frames = new TimelineFrame[index.Count];
         byte[] buf = Array.Empty<byte>();
+        FrameSnapshot? previous = null;
         foreach (var rec in index)
         {
             var snap = new FrameSnapshot(rec.SimTimeS, rec.Grid);
@@ -348,6 +349,9 @@ public sealed class SimPackage
             snap.Rects.AddRange(rec.Rects);
             snap.Bodies.AddRange(rec.Bodies);
             snap.Health.AddRange(rec.Health);
+            // Unchanged overlays (a ship at rest during an approach) are held once in memory, as the live timeline does.
+            TimelineFrame.ShareUnchangedOverlays(snap, previous);
+            previous = snap;
             if (rec.Index < 0 || rec.Index >= frames.Length) throw new InvalidDataException($"Bad frame index {rec.Index}.");
             frames[rec.Index] = new TimelineFrame { Snapshot = snap, Events = rec.Events.ToArray(), Kind = rec.Kind, EventId = rec.EventId, Bytes = rec.Bytes };
         }

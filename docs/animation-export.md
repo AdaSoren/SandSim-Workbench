@@ -66,8 +66,20 @@ src/SandSim.Runner/AnimCommand.cs        `SandSim.Runner anim`: record headless 
    - **Overlay**: follows the View panel by default (Material, Temperature, Game, Phase, etc.).
    - **Between recorded frames**: *blend* (default) cross-fades cells and moves bodies smoothly between their
      recorded positions. *hold* shows exactly the last recorded frame. *nearest* snaps to the closest one.
+     Blend never cross-fades across a launch or an impact (a launched event's launch or start / predicted contact, or
+     an event going from Pending to active between two frames), nor across a gap more than 4x longer than the gaps
+     either side: there it holds the earlier frame, so post-impact damage can't fade in before the projectile
+     arrives. Where frames are dense this is one short gap and looks the same as before.
+   - **Bodies**: a launched projectile's body marker (matched to its track by the body's event id) rides the
+     predicted track while it flies, so it stays inside the yellow predicted outline; after contact it moves from the
+     contact point to its next recorded position. Fragments and other bodies are drawn as recorded.
    - **Framing**: *around the events* (default) covers the event outlines, the projectile path and the cells that
-     changed, plus a margin, grown to the output aspect. You can also pick *whole grid* or *manual* cells.
+     changed, plus a margin, grown to the output aspect. *whole ship* frames the ship's solid and liquid cells (gas
+     such as air left out) at the start of the clip plus a 4% margin, grown to the output aspect (whole grid if there
+     is no ship). *current view* takes what the main view shows now (pan and zoom) and stores it as a cell rectangle
+     in the spec ("Capture current view" updates it), so packages and headless renders reproduce it. You can also
+     pick *whole grid* or *manual* cells. Runner: `--crop full|event|ship|x,y,w,h|view:x,y,w,h` on `anim` and
+     `pack anim`.
    - **Effects** (each one can be switched off):
      - **Rate readout**: big "x0.001", the sim time, and "1 s of video = 1.000 ms of sim".
      - **Dial**: a log rate gauge from x0.0001 to x100 with a marker, plus a sim clock. The long hand turns once per
@@ -291,10 +303,14 @@ isn't implemented by the current models. So set the density **before** you play 
 Limits:
 
 - **Memory.** A frame stores every supported overlay as float32: cells × overlays × 4 bytes. That is 1 MB for the stub's
-  256×160 grid, and several MB on the v2 ship scenes. The timeline caps out at 256 MB and the frame budget (default
-  400, up to 4000) by dropping every other interior frame. That drop is uniform, so it thins fine and coarse regions
-  alike. The window warns when the estimate for a 100 ms event goes over the cap. The runner has `--mem-mb` and
-  `--budget`.
+  256×160 grid, several MB on the v2 ship scenes, and about 42 MB on `pulsar4x-tynan` (1983×617). An overlay that is
+  bit-for-bit the same as the previous frame's (a ship at rest while the projectile approaches, component ids) is
+  stored once. The memory cap defaults to a sixteenth of the machine's memory, between 256 MB and 1 GB (Event
+  timeline panel: **Memory cap (MB)**); the frame budget defaults to 400 (up to 4000). Over either, interior frames
+  are thinned: outside the approach/impact windows first (every other frame, as before), then evenly inside them.
+  A window runs from each launch to 1 ms after the predicted contact, and the frames either side of the contact
+  are never dropped. The window warns when the estimate for a 100 ms event goes over the cap. The runner has
+  `--mem-mb` and `--budget`.
 - **Finer steps cost sim time.** Every recorded frame is an outer step, and the model has to do its own sub-steps
   inside each one. A 0.05 ms step through a 1 s settle is 20 000 steps, and adaptive exists to avoid that.
 - **No re-record.** You can't record an event again at a finer step after the fact. Set the density, reload, and

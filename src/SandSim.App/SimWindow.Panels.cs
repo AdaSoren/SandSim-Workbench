@@ -424,7 +424,7 @@ public sealed partial class SimWindow
         if (ViewingPackage)
         {
             // A loaded package: its frames only; the recording settings below belong to the live session.
-            ImGui.Text($"{frames.Length} frames, {System.Linq.Enumerable.Sum(frames, f => f.Bytes) / (1024.0 * 1024.0):F1} MB in memory");
+            ImGui.Text($"{frames.Length} frames, {TimelineFrame.DistinctBytes(frames) / (1024.0 * 1024.0):F1} MB in memory");
             if (_pkg!.Manifest.Settings.Decimations > 0) ImGui.TextDisabled($"Decimated {_pkg.Manifest.Settings.Decimations} time(s) when recorded.");
             if (ImGui.SmallButton("Animate...")) _showAnimation = true;
             DrawTimelineScrubber(frames, package: true);
@@ -461,6 +461,15 @@ public sealed partial class SimWindow
         ImGui.SliderInt("Frame budget", ref _timelineBudget, 20, 4000, "%d frames");
         if (_timelineBudget < 4) _timelineBudget = 4;
         tl.FrameBudget = _timelineBudget;
+        int capMb = (int)Math.Min(int.MaxValue, tl.MemoryBudgetBytes / (1024 * 1024));
+        ImGui.SetNextItemWidth(120);
+        if (ImGui.InputInt("Memory cap (MB)", ref capMb, 256, 1024))
+            tl.MemoryBudgetBytes = (long)Math.Clamp(capMb, 64, 64 * 1024) * 1024 * 1024;
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip($"Recorded frames are thinned to stay under this (default {EventTimeline.DefaultMemoryBudgetBytes / (1024 * 1024)} MB: a sixteenth of this machine's memory, 256 MB .. 1 GB; raise it if you have memory to spare).\n" +
+                             "Overlays that did not change since the previous frame are stored once. Frames from a launch to just after the\n" +
+                             "predicted contact are thinned last, and the frames either side of the contact are always kept.");
+        if (tl.SharedBytes > 0) ImGui.TextDisabled($"{tl.SharedBytes / (1024.0 * 1024.0):F0} MB of unchanged overlays shared between frames.");
         DrawRecordingDensity(frames, tl);
         if (ImGui.SmallButton("Animate...")) _showAnimation = true;
         if (ImGui.IsItemHovered()) ImGui.SetTooltip("Open the Animation window: package the recorded events into a clip with slow and fast motion, preview and export it.");

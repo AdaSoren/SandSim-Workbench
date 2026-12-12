@@ -49,7 +49,13 @@ SandSim.Runner pack info shot.sandpack [--journal]
 
 # Replay the session journal (steps, brush strokes, launches) into a fresh session and compare the end state with the
 # package's final state bit for bit. Exit code 0 = identical, 5 = different, 2 = replay failed, 3 = no journal.
-SandSim.Runner pack replay jon.sandpack [--model NAME] [--out replayed.sandpack] [--png DIR [--overlays material,temperature] [--scale 1]]
+# --mem-mb sets the timeline memory cap for the replay; a package recorded with the old fixed 256 MB default replays
+# with the current default (a sixteenth of memory, 256 MB to 1 GB). The cap only decides which frames are kept, never the steps.
+SandSim.Runner pack replay jon.sandpack [--model NAME] [--out replayed.sandpack] [--png DIR [--overlays material,temperature] [--scale 1]] [--mem-mb MB]
+
+# Render a package's recording as an animation (its stored spec, or --spec), e.g. the whole ship in blend mode
+SandSim.Runner pack anim jon.sandpack --out DIR [--crop full|event|ship|x,y,w,h|view:x,y,w,h] [--interp blend|hold|nearest] \
+    [--preset auto|mover|constant] [--width W --height H --fps F] [--stills 0.2,0.5] [--stills-sim S,S]
 
 # Are two recordings the same? (frame count, times, kinds, events, every overlay bit for bit)
 SandSim.Runner pack diff a.sandpack b.sandpack

@@ -419,10 +419,15 @@ public sealed class SimSession : IDisposable
             if (ok && spec is ProjectileSpec ps)
             {
                 var before = matBefore;
+                var track = ProjectileTrack.Create(id, ps, sim.SimTime, g,
+                    (x, y) => before != null && x >= 0 && y >= 0 && x < g.Width && y < g.Height && before[y * g.Width + x] != 0);
                 lock (_tracks)
-                    _tracks.Add(ProjectileTrack.Create(id, ps, sim.SimTime, g,
-                        (x, y) => before != null && x >= 0 && y >= 0 && x < g.Width && y < g.Height && before[y * g.Width + x] != 0));
+                    _tracks.Add(track);
+                // Keep the approach and impact dense when the timeline has to be thinned.
+                _timeline.AddFocus(track);
             }
+            else if (ok)
+                _timeline.AddFocus(id, sim.SimTime, sim.SimTime, sim.SimTime + _timeline.ImpactWindowAfterS);
             if (ok)
             {
                 string json = SpecJson.Serialize<EventSpec>(spec);

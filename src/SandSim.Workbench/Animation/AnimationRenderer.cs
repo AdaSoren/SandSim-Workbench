@@ -37,6 +37,8 @@ public sealed class AnimationRenderer
         _materials = materials;
         _phases = phases;
         foreach (var m in materials) _palette[m.Id] = new Rgb(m.R, m.G, m.B);
+        // The whole-ship crop leaves gas (air) out when the phases are known.
+        if (clip.Phases == null && phases != null && clip.Spec.Render.Crop == CropMode.Ship) clip.Phases = phases;
         _firstInClip = Math.Max(0, clip.Sample(clip.StartSimS).A);
     }
 

@@ -47,6 +47,14 @@ public static class AnimCommand
         public string? Interp;            // blend | hold | nearest
         public string? Ab;                // mapping | interp: record once, render A and B and a side-by-side MP4
         public double[] StillsSim = Array.Empty<double>(); // extra stills at these sim times (s), same moments in A and B
+        public string? Crop;              // full | event | ship | x,y,w,h (manual) | view:x,y,w,h (a captured view)
+    }
+
+    /// <summary>Apply --crop to a spec (throws on a bad value).</summary>
+    public static void ApplyCrop(AnimationSpec spec, string? crop)
+    {
+        if (crop != null && !spec.Render.TryApplyCrop(crop))
+            throw new ArgumentException($"--crop: '{crop}' is not full | event | ship | x,y,w,h | view:x,y,w,h");
     }
 
     public static int Run(ModelCatalog catalog, IReadOnlyList<WorkbenchScene> neutral, Options o, TextWriter log)
@@ -148,6 +156,7 @@ public static class AnimCommand
         if (o.MoverMapping != null)
             spec.Mover.Mapping = FastestMover.ParseMapping(o.MoverMapping) ?? throw new ArgumentException($"--mover-mapping: unknown '{o.MoverMapping}' (log | inverse)");
         if (o.Interp != null) spec.Render.Interpolation = Enum.Parse<FrameInterpolation>(o.Interp, ignoreCase: true);
+        ApplyCrop(spec, o.Crop);
         spec.Normalise();
         var phases = MaterialPhaseTable.For(entry, snap.Materials);
 
@@ -181,7 +190,7 @@ public static class AnimCommand
     }
 
     /// <summary>Make the preset's keys, export the clip and its stills into <paramref name="outDir"/>.</summary>
-    private static (AnimationClip Clip, ExportResult Result) RenderOne(AnimationSpec spec, IReadOnlyList<TimelineFrame> frames,
+    internal static (AnimationClip Clip, ExportResult Result) RenderOne(AnimationSpec spec, IReadOnlyList<TimelineFrame> frames,
         IReadOnlyList<ProjectileTrack> tracks, int[] launched, IReadOnlyList<MaterialInfo> materials, MaterialPhaseTable? phases,
         string outDir, Options o, TextWriter log)
     {
@@ -215,11 +224,11 @@ public static class AnimCommand
                 csv.Append(FormattableString.Invariant($"{smp.SimTimeS:R},{smp.SpeedMs:G6},{c.RateAt(smp.SimTimeS):G6}\n"));
             File.WriteAllText(Path.Combine(outDir, "mover-speed.csv"), csv.ToString());
         }
-        var clip = new AnimationClip(spec, frames, tracks, launched);
+        var clip = new AnimationClip(spec, frames, tracks, launched) { Phases = phases };
         log.WriteLine($"{clip.Moments.Count} events in the clip; slow motion for event(s) {string.Join(", ", clip.SlowMoments.Select(m => m.EventId))}");
         foreach (var m in clip.Moments.Take(8))
             log.WriteLine($"  {m.Label}: launch {TimeCurve.FormatSimTime(m.LaunchS)}, start {TimeCurve.FormatSimTime(m.StartS)}, end {TimeCurve.FormatSimTime(m.EndS)}");
-        log.WriteLine($"clip {TimeCurve.FormatSimTime(clip.StartSimS)} → {TimeCurve.FormatSimTime(clip.EndSimS)}: {clip.FramesInRange} recorded frames, {clip.Curve.DurationS:0.00} s of video at {spec.Render.Fps} fps, interpolation {spec.Render.Interpolation}, crop {clip.CropRect()}");
+        log.WriteLine($"clip {TimeCurve.FormatSimTime(clip.StartSimS)} → {TimeCurve.FormatSimTime(clip.EndSimS)}: {clip.FramesInRange} recorded frames, {clip.Curve.DurationS:0.00} s of video at {spec.Render.Fps} fps, interpolation {spec.Render.Interpolation}, crop {spec.Render.Crop} {clip.CropRect()}");
 
         var progress = new ExportProgress();
         var result = AnimationExporter.Run(clip, materials, phases, outDir, progress);

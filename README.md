@@ -228,7 +228,9 @@ The **Event timeline** panel records a compact frame (every supported overlay, s
 states) after each outer step while an event is active. Play and Play to end of event use a
 smaller **Event frame step** (default 1 ms) during events so you get tens to hundreds of frames.
 The sim's own first and last event frames are inserted at each end. A frame budget (default 400)
-plus a 256 MB cap decimates interior frames if needed; the panel shows memory used. Scrub, play,
+plus a memory cap (default a sixteenth of RAM, 256 MB to 1 GB) decimates interior frames if needed,
+outside each projectile's approach and impact first; unchanged overlays are shared between frames;
+the panel shows memory used. Scrub, play,
 pause and step through the recording, switch overlays, and inspect cells from the saved data.
 **Live** returns to the live sim; watching history never steps or reloads it. There is no
 "Re-record event at finer step": `ISimHarness` has no replay or re-sim method (see the workbench
