@@ -702,7 +702,9 @@ public sealed partial class SimWindow
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip("whole grid: everything; around the events: the event outlines, projectile paths and changed cells plus a margin;\n" +
                              "manual: a cell rectangle; whole ship: the ship's solid and liquid cells plus a small margin;\n" +
-                             "current view: what the main view shows now (pan and zoom), stored as a cell rectangle.");
+                             "current view: what the main view shows now (pan and zoom), stored as a cell rectangle;\n" +
+                             "zoom to event: starts on the whole ship, zooms into the event box while the shot comes in, holds through\n" +
+                             "the impact and zooms back out to the whole ship once things settle (static if the event box is nearly the ship's size).");
         if (r.Crop == CropMode.View)
         {
             ImGui.TextDisabled($"view cells x {r.CropX}, y {r.CropY}, {r.CropW} x {r.CropH}");
@@ -720,6 +722,15 @@ public sealed partial class SimWindow
             int[] v = { r.CropX, r.CropY, r.CropW, r.CropH };
             ImGui.SetNextItemWidth(260);
             if (ImGui.InputInt4("x y w h", ref v[0])) { r.CropX = v[0]; r.CropY = v[1]; r.CropW = v[2]; r.CropH = v[3]; MarkAnim(); }
+        }
+        else if (r.Crop == CropMode.ZoomToEvent)
+        {
+            float m = (float)r.ShipMargin, em = (float)r.CropMargin;
+            ImGui.SetNextItemWidth(160);
+            if (ImGui.SliderFloat("Ship margin##zoom", ref m, 0f, 0.5f, "%.2f")) { r.ShipMargin = m; MarkAnim(); }
+            ImGui.SetNextItemWidth(160);
+            if (ImGui.SliderFloat("Event margin##zoom", ref em, 0f, 2f, "%.2f")) { r.CropMargin = em; MarkAnim(); }
+            if (_animClip != null && _animClip.MovingCamera) ImGui.TextDisabled("camera: " + _animClip.Zoom());
         }
         else if (r.Crop == CropMode.Event)
         {
@@ -748,7 +759,7 @@ public sealed partial class SimWindow
     }
 
     /// <summary>Framing combo labels, in <see cref="CropMode"/> order.</summary>
-    private static readonly string[] FramingNames = { "whole grid", "around the events", "manual (cells)", "whole ship", "current view" };
+    private static readonly string[] FramingNames = { "whole grid", "around the events", "manual (cells)", "whole ship", "current view", "zoom to event" };
 
     /// <summary>The cells the main view shows right now (its pan and zoom), clamped to the grid.</summary>
     private (int X, int Y, int W, int H) CurrentViewCells()

@@ -32,6 +32,11 @@ public enum CropMode
     Ship = 3,
     /// <summary>The main view's pan and zoom when it was captured, stored as <see cref="AnimationRenderOptions.CropX"/> .. in cells (like manual).</summary>
     View = 4,
+    /// <summary>
+    /// Moving camera: starts on the whole ship, eases into the event box while the shot comes in, holds through the
+    /// impact and eases back out to the whole ship once things settle (see <see cref="AnimationClip.Zoom"/>). JSON "zoomToEvent".
+    /// </summary>
+    ZoomToEvent = 5,
 }
 
 /// <summary>What is drawn on top of the cells. Every effect can be switched off.</summary>
@@ -111,7 +116,7 @@ public sealed class AnimationRenderOptions
     }
 
     /// <summary>
-    /// Parse a crop option: "full", "event", "ship", "x,y,w,h" (manual cells) or "view:x,y,w,h" (a captured view).
+    /// Parse a crop option: "full", "event", "ship", "zoom" (zoom to event), "x,y,w,h" (manual cells) or "view:x,y,w,h" (a captured view).
     /// Returns false on anything else.
     /// </summary>
     public bool TryApplyCrop(string text)
@@ -122,6 +127,7 @@ public sealed class AnimationRenderOptions
             case "full": case "grid": case "whole-grid": Crop = CropMode.Full; return true;
             case "event": case "events": Crop = CropMode.Event; return true;
             case "ship": case "whole-ship": Crop = CropMode.Ship; return true;
+            case "zoom": case "zoom-to-event": case "zoomtoevent": case "zoom-event": Crop = CropMode.ZoomToEvent; return true;
         }
         bool view = t.StartsWith("view:", StringComparison.Ordinal);
         var parts = (view ? t[5..] : t).Split(',', StringSplitOptions.TrimEntries);

@@ -47,14 +47,14 @@ public static class AnimCommand
         public string? Interp;            // blend | hold | nearest
         public string? Ab;                // mapping | interp: record once, render A and B and a side-by-side MP4
         public double[] StillsSim = Array.Empty<double>(); // extra stills at these sim times (s), same moments in A and B
-        public string? Crop;              // full | event | ship | x,y,w,h (manual) | view:x,y,w,h (a captured view)
+        public string? Crop;              // full | event | ship | zoom | x,y,w,h (manual) | view:x,y,w,h (a captured view)
     }
 
     /// <summary>Apply --crop to a spec (throws on a bad value).</summary>
     public static void ApplyCrop(AnimationSpec spec, string? crop)
     {
         if (crop != null && !spec.Render.TryApplyCrop(crop))
-            throw new ArgumentException($"--crop: '{crop}' is not full | event | ship | x,y,w,h | view:x,y,w,h");
+            throw new ArgumentException($"--crop: '{crop}' is not full | event | ship | zoom | x,y,w,h | view:x,y,w,h");
     }
 
     public static int Run(ModelCatalog catalog, IReadOnlyList<WorkbenchScene> neutral, Options o, TextWriter log)
@@ -229,6 +229,7 @@ public static class AnimCommand
         foreach (var m in clip.Moments.Take(8))
             log.WriteLine($"  {m.Label}: launch {TimeCurve.FormatSimTime(m.LaunchS)}, start {TimeCurve.FormatSimTime(m.StartS)}, end {TimeCurve.FormatSimTime(m.EndS)}");
         log.WriteLine($"clip {TimeCurve.FormatSimTime(clip.StartSimS)} → {TimeCurve.FormatSimTime(clip.EndSimS)}: {clip.FramesInRange} recorded frames, {clip.Curve.DurationS:0.00} s of video at {spec.Render.Fps} fps, interpolation {spec.Render.Interpolation}, crop {spec.Render.Crop} {clip.CropRect()}");
+        if (clip.MovingCamera) log.WriteLine($"camera: {clip.Zoom()}");
 
         var progress = new ExportProgress();
         var result = AnimationExporter.Run(clip, materials, phases, outDir, progress);

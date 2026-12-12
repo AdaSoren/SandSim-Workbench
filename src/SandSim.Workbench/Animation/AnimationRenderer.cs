@@ -38,7 +38,7 @@ public sealed class AnimationRenderer
         _phases = phases;
         foreach (var m in materials) _palette[m.Id] = new Rgb(m.R, m.G, m.B);
         // The whole-ship crop leaves gas (air) out when the phases are known.
-        if (clip.Phases == null && phases != null && clip.Spec.Render.Crop == CropMode.Ship) clip.Phases = phases;
+        if (clip.Phases == null && phases != null && clip.Spec.Render.Crop is CropMode.Ship or CropMode.ZoomToEvent) clip.Phases = phases;
         _firstInClip = Math.Max(0, clip.Sample(clip.StartSimS).A);
     }
 
@@ -79,7 +79,7 @@ public sealed class AnimationRenderer
             canvas.Text(20, 20, "No recorded frames: launch an event and play it first.", Math.Max(1, canvas.Height / 360), Rgb.White);
             return;
         }
-        var map = new ViewMap(_clip, canvas);
+        var map = new ViewMap(_clip, canvas, videoS);
         DrawCells(canvas, map, info, fx);
         if (fx.EventOutlines) DrawEventOutlines(canvas, map, info);
         double trailSim = fx.Trails ? Math.Max(0, info.Rate * fx.TrailShutterS) : 0;
@@ -94,19 +94,41 @@ public sealed class AnimationRenderer
 
     // ------------------------------------------------------------------ cells
 
-    /// <summary>Where the crop lands on the canvas: <see cref="Scale"/> pixels per cell, letterboxed and centred.</summary>
+    /// <summary>
+    /// Where the crop lands on the canvas: the cells <see cref="CropX"/> .. (fractional for the moving camera) drawn from
+    /// canvas pixel <see cref="OX"/>, <see cref="OY"/> at <see cref="Scale"/> pixels per cell, letterboxed and centred.
+    /// </summary>
     private readonly struct ViewMap
     {
-        public readonly int CropX, CropY, CropW, CropH;
+        public readonly double CropX, CropY, CropW, CropH;
         public readonly double Scale, OX, OY;
         public readonly GridInfo Grid;
-        public ViewMap(AnimationClip clip, Canvas c)
+        public ViewMap(AnimationClip clip, Canvas c, double videoS)
         {
-            (CropX, CropY, CropW, CropH) = clip.CropRect();
             Grid = clip.Frames[^1].Grid;
-            Scale = Math.Min((double)c.Width / CropW, (double)c.Height / CropH);
-            OX = (c.Width - CropW * Scale) * 0.5;
-            OY = (c.Height - CropH * Scale) * 0.5;
+            if (!clip.MovingCamera)
+            {
+                int x, y, w, h;
+                (x, y, w, h) = clip.CropRect();
+                (CropX, CropY, CropW, CropH) = (x, y, w, h);
+                Scale = Math.Min((double)c.Width / CropW, (double)c.Height / CropH);
+                OX = (c.Width - CropW * Scale) * 0.5;
+                OY = (c.Height - CropH * Scale) * 0.5;
+                return;
+            }
+            // Moving camera: the canvas shows the camera rectangle (letterboxed if the canvas aspect differs); only the part
+            // inside the grid is drawn, the rest stays background.
+            var cam = clip.CameraAt(videoS);
+            if (!cam.IsValid) cam = new CameraRect(0, 0, Grid.Width, Grid.Height);
+            Scale = Math.Min(c.Width / cam.W, c.Height / cam.H);
+            double dw = c.Width / Scale, dh = c.Height / Scale;
+            double dx = cam.CX - dw * 0.5, dy = cam.CY - dh * 0.5;
+            double x0 = Math.Max(0, dx), y0 = Math.Max(0, dy);
+            double x1 = Math.Min(Grid.Width, dx + dw), y1 = Math.Min(Grid.Height, dy + dh);
+            if (!(x1 > x0) || !(y1 > y0)) { x0 = dx; y0 = dy; x1 = dx; y1 = dy; } // nothing of the grid in view
+            (CropX, CropY, CropW, CropH) = (x0, y0, x1 - x0, y1 - y0);
+            OX = (x0 - dx) * Scale;
+            OY = (y0 - dy) * Scale;
         }
         public (double X, double Y) CellToScreen(double cx, double cy) => (OX + (cx - CropX) * Scale, OY + (cy - CropY) * Scale);
         public (double X, double Y) WorldToScreen(double wx, double wy)
@@ -129,14 +151,17 @@ public sealed class AnimationRenderer
 
         int x0 = Math.Max(0, (int)Math.Floor(map.OX)), x1 = Math.Min(canvas.Width, (int)Math.Ceiling(map.OX + map.CropW * map.Scale));
         int y0 = Math.Max(0, (int)Math.Floor(map.OY)), y1 = Math.Min(canvas.Height, (int)Math.Ceiling(map.OY + map.CropH * map.Scale));
+        // Integer part of the crop origin added separately, so integer crops map exactly as before.
+        int ix = (int)Math.Floor(map.CropX), iy = (int)Math.Floor(map.CropY);
+        double fcx = map.CropX - ix, fcy = map.CropY - iy;
         var cols = new int[Math.Max(0, x1 - x0)];
         for (int x = x0; x < x1; x++)
-            cols[x - x0] = Math.Clamp(map.CropX + (int)Math.Floor((x + 0.5 - map.OX) / map.Scale), 0, g.Width - 1);
+            cols[x - x0] = Math.Clamp(ix + (int)Math.Floor(fcx + (x + 0.5 - map.OX) / map.Scale), 0, g.Width - 1);
         var px = canvas.Pixels;
         int ia = (int)Math.Round(alpha * 256);
         for (int y = y0; y < y1; y++)
         {
-            int cy = Math.Clamp(map.CropY + (int)Math.Floor((y + 0.5 - map.OY) / map.Scale), 0, g.Height - 1);
+            int cy = Math.Clamp(iy + (int)Math.Floor(fcy + (y + 0.5 - map.OY) / map.Scale), 0, g.Height - 1);
             int rowBase = cy * g.Width;
             int o = (y * canvas.Width + x0) * 4;
             for (int x = x0; x < x1; x++, o += 4)

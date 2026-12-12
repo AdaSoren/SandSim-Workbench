@@ -53,8 +53,9 @@ SandSim.Runner pack info shot.sandpack [--journal]
 # with the current default (a sixteenth of memory, 256 MB to 1 GB). The cap only decides which frames are kept, never the steps.
 SandSim.Runner pack replay jon.sandpack [--model NAME] [--out replayed.sandpack] [--png DIR [--overlays material,temperature] [--scale 1]] [--mem-mb MB]
 
-# Render a package's recording as an animation (its stored spec, or --spec), e.g. the whole ship in blend mode
-SandSim.Runner pack anim jon.sandpack --out DIR [--crop full|event|ship|x,y,w,h|view:x,y,w,h] [--interp blend|hold|nearest] \
+# Render a package's recording as an animation (its stored spec, or --spec), e.g. the whole ship in blend mode.
+# --crop zoom: a moving camera from the whole ship into the impact and back out (see animation-export.md)
+SandSim.Runner pack anim jon.sandpack --out DIR [--crop full|event|ship|zoom|x,y,w,h|view:x,y,w,h] [--interp blend|hold|nearest] \
     [--preset auto|mover|constant] [--width W --height H --fps F] [--stills 0.2,0.5] [--stills-sim S,S]
 
 # Are two recordings the same? (frame count, times, kinds, events, every overlay bit for bit)

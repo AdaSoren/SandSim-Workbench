@@ -16,7 +16,7 @@ public readonly record struct FrameSample(int A, int B, double Alpha, double Sim
 /// A spec resolved against a recording: the sim-time range, the recorded frames in it, the event moments, and the
 /// time curve. Immutable; build a new one when the spec or the recording changes.
 /// </summary>
-public sealed class AnimationClip
+public sealed partial class AnimationClip
 {
     public AnimationSpec Spec { get; }
     /// <summary>Recorded frames, sorted by sim time (the whole recording; sampling clamps into it).</summary>
@@ -46,6 +46,7 @@ public sealed class AnimationClip
         (StartSimS, EndSimS) = ResolveRange(spec, sorted, Moments);
         Curve = spec.BuildCurve(StartSimS, EndSimS);
         var launched = launchedIds?.ToHashSet();
+        _launchedIds = launched is { Count: > 0 } ? launched.ToArray() : null;
         _noBlend = NoBlendGaps(sorted, all, launched is { Count: > 0 } ? launched : null);
         _projectileBodies = MatchProjectileBodies(sorted, Tracks);
     }
@@ -372,7 +373,7 @@ public sealed class AnimationClip
     public MaterialPhaseTable? Phases
     {
         get { lock (_cropGate) return _phases; }
-        set { lock (_cropGate) { if (ReferenceEquals(_phases, value)) return; _phases = value; _crop = null; } }
+        set { lock (_cropGate) { if (ReferenceEquals(_phases, value)) return; _phases = value; _crop = null; _zoom = null; } }
     }
 
     private readonly object _cropGate = new();
@@ -392,6 +393,7 @@ public sealed class AnimationClip
         }
         if (r.Crop is CropMode.Full or CropMode.View) return (0, 0, g.Width, g.Height); // a view never captured: whole grid
         if (r.Crop == CropMode.Ship) return ShipCrop(g);
+        if (r.Crop == CropMode.ZoomToEvent) return ZoomPlanLocked().Bounds;
         return EventCrop(g, r.CropMargin);
     }
 
@@ -445,11 +447,17 @@ public sealed class AnimationClip
         return FitInGrid(x0, y0, x1 - x0 + 1, y1 - y0 + 1, g);
     }
 
-    private (int X, int Y, int W, int H) EventCrop(GridInfo g, double marginFrac)
+    private (int X, int Y, int W, int H) EventCrop(GridInfo g, double marginFrac) => EventCrop(g, marginFrac, null);
+
+    /// <summary>
+    /// Event crop over <paramref name="only"/> (null = every event in the clip, i.e. "around the events"). With a subset,
+    /// only those events' outlines and projectile paths count: changed cells can't be told apart by event.
+    /// </summary>
+    private (int X, int Y, int W, int H) EventCrop(GridInfo g, double marginFrac, IReadOnlySet<int>? only)
     {
         int x0 = int.MaxValue, y0 = int.MaxValue, x1 = int.MinValue, y1 = int.MinValue;
         void Grow(int x, int y) { x0 = Math.Min(x0, x); y0 = Math.Min(y0, y); x1 = Math.Max(x1, x); y1 = Math.Max(y1, y); }
-        var ids = new HashSet<int>(Moments.Select(m => m.EventId));
+        var ids = only != null ? new HashSet<int>(only) : new HashSet<int>(Moments.Select(m => m.EventId));
         TimelineFrame? first = null, last = null;
         foreach (var f in Frames)
         {
@@ -470,7 +478,7 @@ public sealed class AnimationClip
             }
         }
         // Cells that changed material over the clip.
-        if (first != null && last != null && first.TryOverlay(OverlayKind.Material, out var ma) && last.TryOverlay(OverlayKind.Material, out var mb))
+        if (only == null && first != null && last != null && first.TryOverlay(OverlayKind.Material, out var ma) && last.TryOverlay(OverlayKind.Material, out var mb))
         {
             int n = Math.Min(ma.Length, mb.Length);
             for (int i = 0; i < n; i++)

@@ -78,8 +78,28 @@ src/SandSim.Runner/AnimCommand.cs        `SandSim.Runner anim`: record headless 
      such as air left out) at the start of the clip plus a 4% margin, grown to the output aspect (whole grid if there
      is no ship). *current view* takes what the main view shows now (pan and zoom) and stores it as a cell rectangle
      in the spec ("Capture current view" updates it), so packages and headless renders reproduce it. You can also
-     pick *whole grid* or *manual* cells. Runner: `--crop full|event|ship|x,y,w,h|view:x,y,w,h` on `anim` and
+     pick *whole grid* or *manual* cells. Runner: `--crop full|event|ship|zoom|x,y,w,h|view:x,y,w,h` on `anim` and
      `pack anim`.
+   - **Zoom to event** (`--crop zoom`, spec `"crop": "zoomToEvent"`) is a moving camera. It starts on the *whole
+     ship* box, eases (smoothstep) into the event box while the shot is incoming, holds through the impact and the
+     debris, and eases back out to the whole ship. The camera always has the output aspect: its centre moves in a
+     straight line and its size changes in log space (a steady zoom), and it is kept inside the grid (a side larger
+     than the grid is centred on it). The preview, the export and the runner all use the same camera.
+     - *Event box*: the events you launched in the clip (else its first event). When those are all the clip's
+       events it is exactly *around the events*; otherwise only their outlines and projectile paths count, so a
+       far-away secondary impact (such as a ricochet hitting the other end of the ship) does not widen the zoom.
+       Several launched events: the union of their boxes, zooming in for the first contact and out after the last
+       one settles.
+     - *Timing* (video time): zoom in from the launch to just before the predicted contact (it locks on 15% of the
+       approach, at most 0.3 s, before contact). The zoom in lasts at least 0.6 s, so a very short approach starts
+       it before the launch; if the clip starts after the launch it zooms from the clip start, and if it starts at
+       the contact it starts zoomed in. It holds at least 1 s after contact and until the events settle, then zooms
+       out over 1.2 s, finishing by the end of the clip. If the clip ends too soon after contact for a zoom out
+       (under 0.5 s), it ends zoomed in.
+     - *No move*: with no event, a clip under 0.3 s, or a whole-ship box less than 1.25 times the size of the event box,
+       the camera stays still on the larger of the two (whole ship, or the event box when that is bigger).
+     - The Animation window shows the plan (zoom times and factor) under the Framing combo, with the ship and event
+       margins; the runner logs it as `camera: ...`.
    - **Effects** (each one can be switched off):
      - **Rate readout**: big "x0.001", the sim time, and "1 s of video = 1.000 ms of sim".
      - **Dial**: a log rate gauge from x0.0001 to x100 with a marker, plus a sim clock. The long hand turns once per
