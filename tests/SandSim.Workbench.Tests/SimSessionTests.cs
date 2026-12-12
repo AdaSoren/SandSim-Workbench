@@ -66,6 +66,96 @@ public class SimSessionTests
         Assert.Equal(0, session.PendingRequests);
     }
 
+    /// <summary>
+    /// A drag queues one paint per cell crossed. Strokes queued back to back run as one batch: one audit sample and
+    /// one redraw for the batch, not one each, and every stroke still lands, in order, with the final state published.
+    /// </summary>
+    [Fact]
+    public void Brush_strokes_queued_together_run_as_one_batch_with_one_audit_sample_and_redraw()
+    {
+        var (session, sim) = Gated();
+        using var owned = session;
+        int cursor = 0;
+        var audit = new System.Collections.Generic.List<AuditTotals>();
+        session.DrainAudit(ref cursor, audit);
+        audit.Clear();
+        long batches0 = session.PaintBatches;
+
+        sim.Gate.Reset();
+        var step = session.Step(sim.SuggestedDt);
+        Paths.WaitUntil(() => session.Busy != null, what: "busy");
+        var g = session.Snapshot.Grid;
+        var paints = new System.Collections.Generic.List<System.Threading.Tasks.Task<int>>();
+        for (int k = 0; k < 50; k++) paints.Add(session.Paint(PaintOp.Material(5 + k % 20, 5 + k / 20, 1, 1)));
+        var after = session.Step(sim.SuggestedDt);
+        long v0 = session.Snapshot.Version;
+        sim.Gate.Set();
+        Assert.True(after.Wait(10000));
+        Assert.True(step.Result && after.Result);
+        Assert.All(paints, p => Assert.True(p.IsCompletedSuccessfully));
+        Assert.True(paints.Sum(p => p.Result) > 0);
+        Paths.WaitUntil(() => session.Busy == null && session.PendingRequests == 0);
+
+        long batches = session.PaintBatches - batches0;
+        Assert.InRange(batches, 1, 3);
+        lock (sim.Log)
+        {
+            int s1 = sim.Log.IndexOf("step"), s2 = sim.Log.LastIndexOf("step");
+            int p0 = sim.Log.IndexOf("paint"), p1 = sim.Log.LastIndexOf("paint");
+            Assert.True(s1 < p0 && p1 < s2, string.Join(",", sim.Log)); // order kept: step, 50 paints, step
+            Assert.Equal(50, sim.Log.FindAll(x => x == "paint").Count);
+        }
+        session.DrainAudit(ref cursor, audit);
+        Assert.Equal(2 + batches, audit.Count); // one per step, one per paint batch
+        // A few redraws (after the first step, the batch, the last step), not one per stroke.
+        Assert.True(session.Snapshot.Version - v0 <= 6, $"{session.Snapshot.Version - v0} snapshots for 50 strokes");
+        // The published state has every stroke in it.
+        var mat = session.Snapshot.MaterialField;
+        Assert.Equal(1f, mat[(5 + 49 / 20) * g.Width + 5 + 49 % 20]);
+    }
+
+    [Fact]
+    public void The_last_stroke_of_a_drag_is_published_promptly_while_paused()
+    {
+        var (session, sim) = Gated();
+        using var owned = session;
+        session.PublishInterval = TimeSpan.FromMilliseconds(200);
+        // Strokes arriving faster than the publish interval: the redraw waits for the interval, then shows the last one.
+        for (int k = 0; k < 10; k++)
+        {
+            Assert.True(session.Paint(PaintOp.Material(5 + k, 8, 0, 1)).Wait(10000));
+            Thread.Sleep(10);
+        }
+        var g = session.Snapshot.Grid;
+        Paths.WaitUntil(() => session.Snapshot.MaterialField[8 * g.Width + 14] == 1f, timeoutS: 2, what: "the last stroke in the snapshot");
+    }
+
+    /// <summary>
+    /// A snapshot slower than the publish interval (planet-city: ~350 ms) must not be taken after every step while
+    /// playing: redraws are spaced by twice their cost, so the sim thread spends most of its time stepping.
+    /// </summary>
+    [Fact]
+    public void Slow_snapshots_are_spaced_so_play_keeps_stepping()
+    {
+        var (session, sim) = Gated();
+        using var owned = session;
+        sim.SlowMaterialReadMs = 60;
+        session.SimSpeed = 1000; // as fast as the sim can go
+        session.StepDt = sim.SuggestedDt;
+        long v0 = session.Snapshot.Version;
+        int steps0; lock (sim.Log) steps0 = sim.StepDts.Count;
+        session.Playing = true;
+        Thread.Sleep(1500);
+        session.Playing = false;
+        Paths.WaitUntil(() => session.Busy == null);
+        long snaps = session.Snapshot.Version - v0;
+        int steps; lock (sim.Log) steps = sim.StepDts.Count - steps0;
+        // 1.5 s at >= 180 ms per redraw cycle: at most ~9 redraws (+ the first and last), and many steps between them.
+        Assert.True(snaps <= 12, $"{snaps} snapshots in 1.5 s at 60 ms each");
+        Assert.True(steps > 5 * snaps, $"{steps} steps for {snaps} snapshots");
+        Assert.InRange(session.LastPublishCostS, 0.05, 1.0);
+    }
+
     [Fact]
     public void Published_arrays_are_never_mutated_by_later_steps()
     {
@@ -75,7 +165,8 @@ public class SimSessionTests
         var copy = before.MaterialField.ToArray();
         Assert.True(session.Paint(PaintOp.Material(10, 10, 6, 1)).Wait(10000));
         Assert.True(session.Step(sim.SuggestedDt).Wait(10000));
-        Paths.WaitUntil(() => session.Snapshot.Version > before.Version + 1);
+        // The paint's redraw may be folded into the step's (brush redraws are held to one per publish interval).
+        Paths.WaitUntil(() => session.Snapshot.Version > before.Version && session.Snapshot.SimTime >= sim.SuggestedDt - 1e-12);
         Assert.Equal(copy, before.MaterialField);
         Assert.NotSame(before.MaterialField, session.Snapshot.MaterialField);
         Assert.NotEqual(copy, session.Snapshot.MaterialField);

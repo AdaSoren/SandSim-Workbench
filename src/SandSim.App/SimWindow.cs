@@ -21,7 +21,7 @@ using SandSim.Core.Harness;
 /// </summary>
 public sealed partial class SimWindow : SDL3Window
 {
-    private enum Tool { Inspect, Brush, Aim, Spark }
+    private enum Tool { Inspect, Paint, Heat, Erase, Spark, Aim }
 
     private static readonly OverlayKind[] AllOverlays = (OverlayKind[])Enum.GetValues(typeof(OverlayKind));
 
@@ -156,7 +156,7 @@ public sealed partial class SimWindow : SDL3Window
         DrawViewportOverlays();
         DrawControlPanel();
         DrawOverlayPanel();
-        DrawInspectPanel();
+        DrawToolsPanel();
         DrawLauncherPanel();
         DrawEventsPanel();
         DrawTimelinePanel();
@@ -511,7 +511,7 @@ public sealed partial class SimWindow : SDL3Window
                 if (ImGui.IsMouseClicked(ImGuiMouseButton.Left) && _hoverCell != null)
                     _selectedCell = _hoverCell;
                 break;
-            case Tool.Brush:
+            case Tool.Paint or Tool.Heat or Tool.Erase:
                 if (_hoverCell is { } c && ViewedFrame == null && ViewedTimelineFrame == null && (ImGui.IsMouseDown(ImGuiMouseButton.Left) || ImGui.IsMouseClicked(ImGuiMouseButton.Left)))
                 {
                     // One queued paint per cell crossed, so a drag doesn't pile up hundreds of requests behind a busy sim.
@@ -665,12 +665,12 @@ public sealed partial class SimWindow : SDL3Window
         if (_selectedCell is { } s)
             dl.AddRect(CellToScreen(s.X, s.Y), CellToScreen(s.X + 1, s.Y + 1), Col(255, 255, 255), 0, ImDrawFlags.None, 2f);
 
-        if (_tool is Tool.Brush or Tool.Spark && _hoverCell is { } h)
+        if ((IsBrushTool(_tool) || _tool == Tool.Spark) && _hoverCell is { } h)
         {
             var c = CellToScreen(h.X + 0.5, h.Y + 0.5);
             float rad = ((_tool == Tool.Spark ? _sparkRadius : _brushRadius) + 0.5f) * d.Z / ViewGrid.Width;
             dl.AddCircle(c, Math.Max(rad, 2f), _tool == Tool.Spark ? Col(255, 200, 60, 220) : Col(255, 255, 255, 180), 32, 1.5f);
-            dl.AddText(c + new Vector2(Math.Max(rad, 2f) + 4, -6), Col(230, 230, 230, 220), BrushReadout());
+            dl.AddText(c + new Vector2(Math.Max(rad, 2f) + 4, -6), Col(230, 230, 230, 220), BrushReadout(_tool));
         }
 
         // Spark glow: cells lit by the Spark tool in the last ~0.2 s of sim time, drawn bright over the live

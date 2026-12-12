@@ -168,7 +168,12 @@ step, paint, launch, switch model, play to end of event), which run in order. It
 the selected cell's InspectCell, and the viewed event frame. The UI never calls model code and
 never waits. While a request or step runs, the Sim panel shows **SIM BUSY** with its elapsed
 time and the queue length. Model code can't be cancelled, so pause, overlay changes and brush
-strokes take effect when the running step returns. **Play to end of event** steps as fast as the
+strokes take effect when the running step returns. A drag queues one stroke per cell crossed; strokes queued back to
+back run as one batch (one audit sample per batch), the view is redrawn at most about 30 times a second while
+strokes keep arriving (the state after the last stroke is always shown), and while playing the sim gets its step
+between batches. While playing, redraws are spaced by at least twice what the last one cost, so on a big scene
+(a planet-city snapshot takes about 0.35 s) the sim thread still spends most of its time stepping instead of
+redrawing after every step. **Play to end of event** steps as fast as the
 sim can go until every launched event is no longer Pending or Running (Settled, MergedInto or
 Aborted means it has handed off), then pauses and reports the sim time taken. Pause cancels it
 at the next step boundary. A configurable cap (default 30 s of additional sim time) stops it if
@@ -177,6 +182,12 @@ is busy abandons the background thread.
 
 The sim view zooms with the mouse wheel around the cursor (0.25× to 32×). Middle-drag pans;
 right-drag pans too, except in the Aim tool, where right-click sets the launch direction.
+The **Tools** panel has one tool picker, **Inspect | Paint | Heat | Erase | Spark | Aim**, and shows only the selected
+tool's controls: Inspect the selected cell's readout; Paint a material list, *Place as* Auto / Solid / Loose / Dust
+with a one-line readout of what Auto picks (e.g. "Auto: rp1 -> loose liquid"), the radius, and the dust amount
+when placing dust; Heat its dT and radius; Erase (vacuum) the radius; Spark its radius and temperature; Aim the
+launcher settings (also in the Event launcher window). Left-drag paints, heats, erases or sparks; Inspect selects
+on click.
 **Reset view** in the View panel fits the scene to the window again. The view resets when a
 scene or model is loaded. In the Event Launcher, target X/Y are sliders over the scene extent
 in metres, and start distance is a slider from 0 to the largest distance that keeps the start

@@ -88,6 +88,25 @@ public sealed class SimSession : IDisposable
     public ModelCatalog Catalog => _catalog;
     public TimeSpan PublishInterval { get; set; } = TimeSpan.FromMilliseconds(33);
 
+    /// <summary>Wall time the last snapshot took to capture, seconds (hundreds of ms on a planet-city scene).</summary>
+    public double LastPublishCostS => Volatile.Read(ref _publishCostS);
+    private double _publishCostS;
+
+    /// <summary>
+    /// Least wall time between the end of one timed redraw (Play, Play to end, brush strokes) and the start of the next:
+    /// <see cref="PublishInterval"/>, or twice the last snapshot's cost if that is longer, so redraws take at most about
+    /// a third of the sim thread. Without this a scene whose snapshot costs more than the interval was redrawn after
+    /// every step and spent most of its time drawing (planet-city-atmosphere: 196 of 221 s).
+    /// </summary>
+    private double PublishGap => Math.Max(PublishInterval.TotalSeconds, 2 * LastPublishCostS);
+
+    private void TimedPublish()
+    {
+        long t0 = Stopwatch.GetTimestamp();
+        Publish();
+        Volatile.Write(ref _publishCostS, Stopwatch.GetElapsedTime(t0).TotalSeconds);
+    }
+
     /// <summary>Latest published snapshot. Never blocks.</summary>
     public SimSnapshot Snapshot => Volatile.Read(ref _snapshot);
 
@@ -275,13 +294,29 @@ public sealed class SimSession : IDisposable
             return true;
         });
 
-    public Task<int> Paint(PaintOp op) =>
-        Invoke("Paint", sim =>
+    /// <summary>
+    /// Queue a brush stroke. Strokes that arrive together (a mouse drag queues one per cell crossed) run as one batch:
+    /// one audit sample after the batch, and the snapshot is redrawn at most every <see cref="PublishInterval"/> while
+    /// strokes keep coming (while playing, at most every <see cref="PublishGap"/>, so steps still run); the state after
+    /// the last stroke is always published. The task completes once its batch has been applied and audited.
+    /// </summary>
+    public Task<int> Paint(PaintOp op)
+    {
+        var tcs = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        int n = 0;
+        Interlocked.Increment(ref _pending);
+        _queue.Enqueue(new Request("Paint", () =>
         {
-            int n = RequireSim().Paint(op);
-            RecordAudit();
-            return n;
-        });
+            try { n = RequireSim().Paint(op); }
+            catch (Exception e) { tcs.TrySetException(e); throw; }
+        }, IsPaint: true, Complete: () => tcs.TrySetResult(n)));
+        _wake.Set();
+        return tcs.Task;
+    }
+
+    /// <summary>Paint batches run so far (each drains the strokes queued back to back). For tests and the status line.</summary>
+    public long PaintBatches => Interlocked.Read(ref _paintBatches);
+    private long _paintBatches;
 
     public Task<(bool Ok, int Id, string? Error)> Launch(EventSpec spec)
     {
@@ -407,9 +442,9 @@ public sealed class SimSession : IDisposable
                     outcome = "failed";
                     break;
                 }
-                if (_clock.Elapsed.Ticks - lastPublish >= PublishInterval.Ticks)
+                if (_clock.Elapsed.Ticks - lastPublish >= TimeSpan.FromSeconds(PublishGap).Ticks)
                 {
-                    Publish();
+                    TimedPublish();
                     lastPublish = _clock.Elapsed.Ticks;
                 }
             }
@@ -447,26 +482,61 @@ public sealed class SimSession : IDisposable
         _wake.Set();
     }
 
-    private sealed record Request(string Label, Action Action);
+    private sealed record Request(string Label, Action Action, bool IsPaint = false, Action? Complete = null);
+
+    /// <summary>
+    /// Run <paramref name="first"/> (a paint) and every paint queued straight after it, for at most one publish interval,
+    /// then take one audit sample and complete their tasks. Returns how many ran.
+    /// </summary>
+    private int RunPaintBatch(Request first)
+    {
+        var done = new List<Request> { first };
+        long t0 = _clock.Elapsed.Ticks;
+        RunBusy(first.Label, first.Action);
+        while (_clock.Elapsed.Ticks - t0 < PublishInterval.Ticks
+               && _queue.TryPeek(out var next) && next.IsPaint && _queue.TryDequeue(out next))
+        {
+            Interlocked.Decrement(ref _pending);
+            RunBusy(next.Label, next.Action);
+            done.Add(next);
+        }
+        if (_model != null) RunBusy("Paint", RecordAudit);
+        Interlocked.Increment(ref _paintBatches);
+        foreach (var r in done) r.Complete?.Invoke();
+        return done.Count;
+    }
 
     // ------------------------------------------------------------ sim thread
 
     private void Loop()
     {
         double owed = 0, lastWall = _clock.Elapsed.TotalSeconds, lastPublish = 0;
+        // Brush strokes: batched (RunPaintBatch), and their redraw is held to one per PublishGap while a drag keeps
+        // sending them. paintDirty = painted since the last publish; it is published as soon as the gap is up.
+        // lastPublish is when the last publish ENDED, so a slow publish (a big scene) can't run back to back with itself.
+        bool paintDirty = false;
+        void PublishNow() { TimedPublish(); lastPublish = _clock.Elapsed.TotalSeconds; paintDirty = false; }
         while (!_stop)
         {
             if (_queue.TryDequeue(out var req))
             {
                 Interlocked.Decrement(ref _pending);
-                RunBusy(req.Label, req.Action);
-                Publish();
-                lastWall = _clock.Elapsed.TotalSeconds;
-                lastPublish = lastWall;
-                continue;
+                if (!req.IsPaint)
+                {
+                    RunBusy(req.Label, req.Action);
+                    PublishNow();
+                    lastWall = _clock.Elapsed.TotalSeconds;
+                    continue;
+                }
+                RunPaintBatch(req);
+                paintDirty = true;
+                // No continue: while playing, the sim gets its step between batches (a long drag doesn't stall it).
             }
 
             double now = _clock.Elapsed.TotalSeconds;
+            // Paused, nothing else needs the thread: brush redraws only wait out the interval. Playing, they leave room for steps.
+            double paintGap = _playing ? PublishGap : PublishInterval.TotalSeconds;
+            if (paintDirty && now - lastPublish >= paintGap) { PublishNow(); now = _clock.Elapsed.TotalSeconds; }
             if (_playing && _model != null)
             {
                 double speed = SimSpeed, dt = EventAwareDt(StepDt, _model.Harness);
@@ -484,22 +554,22 @@ public sealed class SimSession : IDisposable
                     RunBusy($"Playing: step {step:G4} s", () => ok = DoStep(step));
                     if (!ok) _playing = false;
                     double after = _clock.Elapsed.TotalSeconds;
-                    if (!ok || _publishRequested || after - lastPublish >= PublishInterval.TotalSeconds)
-                    {
-                        Publish();
-                        lastPublish = after;
-                    }
+                    if (!ok || _publishRequested || after - lastPublish >= PublishGap) PublishNow();
                     continue;
                 }
-                if (_publishRequested) { Publish(); lastPublish = now; }
+                if (_publishRequested) PublishNow();
+                if (!_queue.IsEmpty) continue;
                 _wake.WaitOne(2);
             }
             else
             {
                 owed = 0;
                 lastWall = now;
-                if (_publishRequested) { Publish(); lastPublish = now; continue; }
-                _wake.WaitOne(100);
+                if (_publishRequested) { PublishNow(); continue; }
+                if (!_queue.IsEmpty) continue;
+                // Strokes not yet shown: wake when their redraw is due (or sooner, for the next stroke).
+                int waitMs = paintDirty ? Math.Clamp((int)Math.Ceiling((lastPublish + paintGap - now) * 1000), 1, 100) : 100;
+                _wake.WaitOne(waitMs);
             }
         }
     }

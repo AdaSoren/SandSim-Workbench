@@ -129,6 +129,13 @@ public sealed partial class SimWindow
             ImGui.End();
             return;
         }
+        DrawLauncherBody();
+        ImGui.End();
+    }
+
+    /// <summary>The launcher's settings and buttons: in the Event launcher window, and under the Aim tool in Tools.</summary>
+    private void DrawLauncherBody()
+    {
         ImGui.RadioButton("Projectile", ref _launchTab, 0); ImGui.SameLine();
         ImGui.RadioButton("Laser", ref _launchTab, 1); ImGui.SameLine();
         ImGui.RadioButton("Blast", ref _launchTab, 2);
@@ -181,7 +188,6 @@ public sealed partial class SimWindow
             ImGui.TextWrapped(_launchMessage);
             if (_launchFailed) ImGui.PopStyleColor();
         }
-        ImGui.End();
     }
 
     private void CloneCurrentSpec()

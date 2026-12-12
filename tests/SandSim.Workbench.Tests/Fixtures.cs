@@ -61,7 +61,13 @@ internal sealed class GatedHarness : ISimHarness
     public IReadOnlyList<MaterialInfo> Materials => _inner.Materials;
     public IReadOnlyList<OverlayKind> SupportedOverlays => _inner.SupportedOverlays;
     public OverlayInfo DescribeOverlay(OverlayKind kind) => _inner.DescribeOverlay(kind);
-    public bool ReadOverlay(OverlayKind kind, Span<float> dest) => _inner.ReadOverlay(kind, dest);
+    /// <summary>Make every snapshot slow (a big scene): each Material overlay read sleeps this long.</summary>
+    public int SlowMaterialReadMs;
+    public bool ReadOverlay(OverlayKind kind, Span<float> dest)
+    {
+        if (kind == OverlayKind.Material && SlowMaterialReadMs > 0) Thread.Sleep(SlowMaterialReadMs);
+        return _inner.ReadOverlay(kind, dest);
+    }
     public void ReadDebugRects(List<DebugRect> dest) => _inner.ReadDebugRects(dest);
     public CellInfo InspectCell(int x, int y) => _inner.InspectCell(x, y);
     public int Paint(in PaintOp op) { lock (Log) Log.Add("paint"); return _inner.Paint(op); }
