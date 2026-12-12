@@ -23,7 +23,7 @@ public sealed record SceneEntry(string Key, string Id, string Description, Scene
     public bool IsNeutral => Neutral != null;
     /// <summary>An official metre-based v2 scene: loaded natively by sims that implement TryLoadSceneSpec, else painted.</summary>
     public bool IsOfficial => Official != null;
-    public string Label => IsOfficial ? $"{Id}  (official v2)" : IsNeutral ? $"{Id}  (any model)" : Source == SceneSource.Workbench ? $"{Id}  (this model only)" : Id;
+    public string Label => IsOfficial ? (Id.StartsWith(ShipSceneImport.IdPrefix, StringComparison.Ordinal) ? $"{Id}  (Pulsar4X ship)" : $"{Id}  (official v2)") : IsNeutral ? $"{Id}  (any model)" : Source == SceneSource.Workbench ? $"{Id}  (this model only)" : Id;
 }
 
 /// <summary>

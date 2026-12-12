@@ -1,0 +1,5804 @@
+{
+  "DesignId": "default-ship-design-freighter",
+  "LayoutVersion": 1,
+  "SceneHash": "3b0e245ebe3c1d62",
+  "Materials": [
+    {
+      "Key": "armor:plastic",
+      "DensityKgM3": 1175,
+      "HeatCapacityJKgK": 1500,
+      "ThermalConductivityWmK": 0.2,
+      "MeltingPointK": 430,
+      "YieldStrengthPa": 50000000,
+      "TensileStrengthPa": 65000000,
+      "HardnessBrinell": 20,
+      "Reflectivity": 0.05,
+      "Elasticity": 0.5,
+      "ReflectivityOnsetNm": 100,
+      "ReflectivityFullNm": 300,
+      "HasReflectivityEdge": true
+    },
+    {
+      "Key": "composite:aluminium=0.079|plastic=0.184|stainless-steel=0.605|titanium=0.132",
+      "DensityKgM3": 3771.0582555162778,
+      "HeatCapacityJKgK": 719.032,
+      "ThermalConductivityWmK": 31.664764987489683,
+      "MeltingPointK": 448,
+      "YieldStrengthPa": 225097866.0897309,
+      "TensileStrengthPa": 252647848.5730611,
+      "HardnessBrinell": 73.23126045595974,
+      "Reflectivity": 0.6373777044861328,
+      "Elasticity": 0.5,
+      "ReflectivityOnsetNm": 0,
+      "ReflectivityFullNm": 0,
+      "HasReflectivityEdge": false
+    },
+    {
+      "Key": "composite:aluminium=0.104|copper=0.074|stainless-steel=0.822",
+      "DensityKgM3": 6687.735392141469,
+      "HeatCapacityJKgK": 533.09,
+      "ThermalConductivityWmK": 94.40102430926022,
+      "MeltingPointK": 933.469970703125,
+      "YieldStrengthPa": 222704839.54079318,
+      "TensileStrengthPa": 230989868.87703985,
+      "HardnessBrinell": 66.95358518175068,
+      "Reflectivity": 0.8706081523065985,
+      "Elasticity": 0.5,
+      "ReflectivityOnsetNm": 0,
+      "ReflectivityFullNm": 0,
+      "HasReflectivityEdge": false
+    },
+    {
+      "Key": "composite:aluminium=0.219|stainless-steel=0.781",
+      "DensityKgM3": 5594.8403139327065,
+      "HeatCapacityJKgK": 587.6,
+      "ThermalConductivityWmK": 116.45447934084221,
+      "MeltingPointK": 933.469970703125,
+      "YieldStrengthPa": 242682026.57549146,
+      "TensileStrengthPa": 242682026.57549146,
+      "HardnessBrinell": 70.34261639869318,
+      "Reflectivity": 0.8863043134163768,
+      "Elasticity": 0.49999999999999994,
+      "ReflectivityOnsetNm": 0,
+      "ReflectivityFullNm": 0,
+      "HasReflectivityEdge": false
+    },
+    {
+      "Key": "composite:aluminium=0.223|stainless-steel=0.777",
+      "DensityKgM3": 5564.285530281563,
+      "HeatCapacityJKgK": 589.2,
+      "ThermalConductivityWmK": 117.72682665690238,
+      "MeltingPointK": 933.469970703125,
+      "YieldStrengthPa": 243033694.8401556,
+      "TensileStrengthPa": 243033694.8401556,
+      "HardnessBrinell": 70.44454922903061,
+      "Reflectivity": 0.8867655176016889,
+      "Elasticity": 0.5,
+      "ReflectivityOnsetNm": 0,
+      "ReflectivityFullNm": 0,
+      "HasReflectivityEdge": false
+    },
+    {
+      "Key": "composite:aluminium=0.235|copper=0.589|plastic=0.176",
+      "DensityKgM3": 3600.1980813091823,
+      "HeatCapacityJKgK": 702.5825825825826,
+      "ThermalConductivityWmK": 169.27818567648038,
+      "MeltingPointK": 448,
+      "YieldStrengthPa": 134614833.02420104,
+      "TensileStrengthPa": 188083208.3492337,
+      "HardnessBrinell": 54.51687198528513,
+      "Reflectivity": 0.6726668310565729,
+      "Elasticity": 0.49999999999999994,
+      "ReflectivityOnsetNm": 0,
+      "ReflectivityFullNm": 0,
+      "HasReflectivityEdge": false
+    },
+    {
+      "Key": "composite:aluminium=0.250|plastic=0.750",
+      "DensityKgM3": 1601.2618296529968,
+      "HeatCapacityJKgK": 1350,
+      "ThermalConductivityWmK": 35.33470031901113,
+      "MeltingPointK": 448,
+      "YieldStrengthPa": 100542586.75078864,
+      "TensileStrengthPa": 134611987.38170347,
+      "HardnessBrinell": 39.0179673570155,
+      "Reflectivity": 0.4785804477775887,
+      "Elasticity": 0.5,
+      "ReflectivityOnsetNm": 0,
+      "ReflectivityFullNm": 0,
+      "HasReflectivityEdge": false
+    },
+    {
+      "Key": "composite:aluminium=0.250|stainless-steel=0.750",
+      "DensityKgM3": 5366.459627329192,
+      "HeatCapacityJKgK": 600,
+      "ThermalConductivityWmK": 125.9645958894528,
+      "MeltingPointK": 933.469970703125,
+      "YieldStrengthPa": 245310559.00621116,
+      "TensileStrengthPa": 245310559.00621116,
+      "HardnessBrinell": 71.1045098568728,
+      "Reflectivity": 0.8897515683440688,
+      "Elasticity": 0.49999999999999994,
+      "ReflectivityOnsetNm": 0,
+      "ReflectivityFullNm": 0,
+      "HasReflectivityEdge": false
+    },
+    {
+      "Key": "composite:aluminium=0.260|copper=0.122|stainless-steel=0.618",
+      "DensityKgM3": 5342.954420570374,
+      "HeatCapacityJKgK": 589.97,
+      "ThermalConductivityWmK": 157.83857708815043,
+      "MeltingPointK": 933.469970703125,
+      "YieldStrengthPa": 235836152.9314692,
+      "TensileStrengthPa": 246748660.28598237,
+      "HardnessBrinell": 71.52135080753112,
+      "Reflectivity": 0.8911605530135687,
+      "Elasticity": 0.5,
+      "ReflectivityOnsetNm": 0,
+      "ReflectivityFullNm": 0,
+      "HasReflectivityEdge": false
+    },
+    {
+      "Key": "composite:aluminium=0.260|plastic=0.277|titanium=0.462",
+      "DensityKgM3": 2516.124757674989,
+      "HeatCapacityJKgK": 893.4054054054054,
+      "ThermalConductivityWmK": 59.354709276196644,
+      "MeltingPointK": 448,
+      "YieldStrengthPa": 332722407.4303894,
+      "TensileStrengthPa": 370900965.6262503,
+      "HardnessBrinell": 107.50752626847836,
+      "Reflectivity": 0.6467440991569963,
+      "Elasticity": 0.5,
+      "ReflectivityOnsetNm": 0,
+      "ReflectivityFullNm": 0,
+      "HasReflectivityEdge": false
+    },
+    {
+      "Key": "composite:aluminium=0.320|copper=0.587|stainless-steel=0.093",
+      "DensityKgM3": 5110.987355207705,
+      "HeatCapacityJKgK": 560.495,
+      "ThermalConductivityWmK": 278.8005112224194,
+      "MeltingPointK": 933.469970703125,
+      "YieldStrengthPa": 203399017.85887825,
+      "TensileStrengthPa": 253624736.23232007,
+      "HardnessBrinell": 73.51441629922321,
+      "Reflectivity": 0.8984597456928579,
+      "Elasticity": 0.49999999999999994,
+      "ReflectivityOnsetNm": 0,
+      "ReflectivityFullNm": 0,
+      "HasReflectivityEdge": false
+    },
+    {
+      "Key": "composite:aluminium=0.340|plastic=0.242|stainless-steel=0.418",
+      "DensityKgM3": 2858.7181611391175,
+      "HeatCapacityJKgK": 878,
+      "ThermalConductivityWmK": 87.86440242669318,
+      "MeltingPointK": 448,
+      "YieldStrengthPa": 165815630.1372872,
+      "TensileStrengthPa": 185441439.9243983,
+      "HardnessBrinell": 53.75114200707197,
+      "Reflectivity": 0.658008587467727,
+      "Elasticity": 0.5,
+      "ReflectivityOnsetNm": 0,
+      "ReflectivityFullNm": 0,
+      "HasReflectivityEdge": false
+    },
+    {
+      "Key": "composite:aluminium=0.400|plastic=0.100|stainless-steel=0.500",
+      "DensityKgM3": 3551.5130313101276,
+      "HeatCapacityJKgK": 760,
+      "ThermalConductivityWmK": 128.37360486930874,
+      "MeltingPointK": 448,
+      "YieldStrengthPa": 210572503.061046,
+      "TensileStrengthPa": 220647717.33426625,
+      "HardnessBrinell": 63.95586009688877,
+      "Reflectivity": 0.7787458562800909,
+      "Elasticity": 0.5,
+      "ReflectivityOnsetNm": 0,
+      "ReflectivityFullNm": 0,
+      "HasReflectivityEdge": false
+    },
+    {
+      "Key": "composite:aluminium=0.415|copper=0.585",
+      "DensityKgM3": 4566.337605466318,
+      "HeatCapacityJKgK": 598.725,
+      "ThermalConductivityWmK": 285.89446761924535,
+      "MeltingPointK": 933.469970703125,
+      "YieldStrengthPa": 214583778.478265,
+      "TensileStrengthPa": 259304328.1300138,
+      "HardnessBrinell": 75.16067482029385,
+      "Reflectivity": 0.9061490523139893,
+      "Elasticity": 0.5,
+      "ReflectivityOnsetNm": 0,
+      "ReflectivityFullNm": 0,
+      "HasReflectivityEdge": false
+    },
+    {
+      "Key": "composite:aluminium=0.416|copper=0.584",
+      "DensityKgM3": 4560.948387680613,
+      "HeatCapacityJKgK": 599.24,
+      "ThermalConductivityWmK": 285.75328044402886,
+      "MeltingPointK": 933.469970703125,
+      "YieldStrengthPa": 214761123.3446955,
+      "TensileStrengthPa": 259352538.38496578,
+      "HardnessBrinell": 75.17464880723645,
+      "Reflectivity": 0.9062179240924101,
+      "Elasticity": 0.5,
+      "ReflectivityOnsetNm": 0,
+      "ReflectivityFullNm": 0,
+      "HasReflectivityEdge": false
+    },
+    {
+      "Key": "composite:aluminium=0.455|iron=0.318|plastic=0.227",
+      "DensityKgM3": 2703.4515800373215,
+      "HeatCapacityJKgK": 892.782,
+      "ThermalConductivityWmK": 116.85117467769028,
+      "MeltingPointK": 448,
+      "YieldStrengthPa": 161666184.68431383,
+      "TensileStrengthPa": 211830190.08564022,
+      "HardnessBrinell": 61.40005509728702,
+      "Reflectivity": 0.6905901019314917,
+      "Elasticity": 0.5,
+      "ReflectivityOnsetNm": 0,
+      "ReflectivityFullNm": 0,
+      "HasReflectivityEdge": false
+    },
+    {
+      "Key": "composite:aluminium=0.455|plastic=0.545",
+      "DensityKgM3": 1801.6611059842407,
+      "HeatCapacityJKgK": 1227,
+      "ThermalConductivityWmK": 72.11651168033865,
+      "MeltingPointK": 448,
+      "YieldStrengthPa": 132544331.65329736,
+      "TensileStrengthPa": 160399801.23518136,
+      "HardnessBrinell": 46.4926960101975,
+      "Reflectivity": 0.5609150343624366,
+      "Elasticity": 0.5,
+      "ReflectivityOnsetNm": 0,
+      "ReflectivityFullNm": 0,
+      "HasReflectivityEdge": false
+    },
+    {
+      "Key": "composite:aluminium=0.464|plastic=0.536",
+      "DensityKgM3": 1811.6148926450435,
+      "HeatCapacityJKgK": 1221.6,
+      "ThermalConductivityWmK": 73.94345591881672,
+      "MeltingPointK": 448,
+      "YieldStrengthPa": 134133851.07354958,
+      "TensileStrengthPa": 161680676.1078118,
+      "HardnessBrinell": 46.863964089220815,
+      "Reflectivity": 0.5650045746276237,
+      "Elasticity": 0.5,
+      "ReflectivityOnsetNm": 0,
+      "ReflectivityFullNm": 0,
+      "HasReflectivityEdge": false
+    },
+    {
+      "Key": "composite:aluminium=0.467|plastic=0.533",
+      "DensityKgM3": 1814.9573077418156,
+      "HeatCapacityJKgK": 1219.8,
+      "ThermalConductivityWmK": 74.5569315951336,
+      "MeltingPointK": 448,
+      "YieldStrengthPa": 134667601.08125117,
+      "TensileStrengthPa": 162110785.3373189,
+      "HardnessBrinell": 46.988633431106926,
+      "Reflectivity": 0.5663778149417893,
+      "Elasticity": 0.5,
+      "ReflectivityOnsetNm": 0,
+      "ReflectivityFullNm": 0,
+      "HasReflectivityEdge": false
+    },
+    {
+      "Key": "composite:aluminium=0.500|plastic=0.500",
+      "DensityKgM3": 1852.5547445255472,
+      "HeatCapacityJKgK": 1200,
+      "ThermalConductivityWmK": 81.45766423631758,
+      "MeltingPointK": 448,
+      "YieldStrengthPa": 140671532.84671533,
+      "TensileStrengthPa": 166948905.10948902,
+      "HardnessBrinell": 48.39098698825769,
+      "Reflectivity": 0.5818248238876789,
+      "Elasticity": 0.5,
+      "ReflectivityOnsetNm": 0,
+      "ReflectivityFullNm": 0,
+      "HasReflectivityEdge": false
+    },
+    {
+      "Key": "composite:aluminium=0.518|copper=0.172|stainless-steel=0.181|titanium=0.129",
+      "DensityKgM3": 3806.837500310483,
+      "HeatCapacityJKgK": 690.5645645645645,
+      "ThermalConductivityWmK": 204.41371465486517,
+      "MeltingPointK": 933.469970703125,
+      "YieldStrengthPa": 322694434.6727884,
+      "TensileStrengthPa": 341434588.76607484,
+      "HardnessBrinell": 98.96654746842749,
+      "Reflectivity": 0.9083734958939267,
+      "Elasticity": 0.5,
+      "ReflectivityOnsetNm": 0,
+      "ReflectivityFullNm": 0,
+      "HasReflectivityEdge": false
+    },
+    {
+      "Key": "composite:aluminium=0.556|plastic=0.296|titanium=0.148",
+      "DensityKgM3": 2225.8648162686613,
+      "HeatCapacityJKgK": 1022.248,
+      "ThermalConductivityWmK": 109.237800669391,
+      "MeltingPointK": 448,
+      "YieldStrengthPa": 224656846.52382815,
+      "TensileStrengthPa": 248553204.93459883,
+      "HardnessBrinell": 72.04440722741995,
+      "Reflectivity": 0.6763958828001035,
+      "Elasticity": 0.5,
+      "ReflectivityOnsetNm": 0,
+      "ReflectivityFullNm": 0,
+      "HasReflectivityEdge": false
+    },
+    {
+      "Key": "composite:aluminium=0.583|plastic=0.250|stainless-steel=0.167",
+      "DensityKgM3": 2414.8412834148785,
+      "HeatCapacityJKgK": 983.1999999999999,
+      "ThermalConductivityWmK": 124.49831856585872,
+      "MeltingPointK": 448,
+      "YieldStrengthPa": 184723351.76735127,
+      "TensileStrengthPa": 201849885.69227952,
+      "HardnessBrinell": 58.50721324413899,
+      "Reflectivity": 0.6990406480348497,
+      "Elasticity": 0.5,
+      "ReflectivityOnsetNm": 0,
+      "ReflectivityFullNm": 0,
+      "HasReflectivityEdge": false
+    },
+    {
+      "Key": "composite:aluminium=0.766|copper=0.234",
+      "DensityKgM3": 3227.682931385054,
+      "HeatCapacityJKgK": 779.49,
+      "ThermalConductivityWmK": 250.82428126951262,
+      "MeltingPointK": 933.469970703125,
+      "YieldStrengthPa": 258635354.01512444,
+      "TensileStrengthPa": 271279513.7128494,
+      "HardnessBrinell": 78.63174310517373,
+      "Reflectivity": 0.9232564567205853,
+      "Elasticity": 0.5,
+      "ReflectivityOnsetNm": 0,
+      "ReflectivityFullNm": 0,
+      "HasReflectivityEdge": false
+    },
+    {
+      "Key": "composite:copper=0.098|graphite=0.135|lithium=0.538|plastic=0.162|rare-earth-elements=0.067",
+      "DensityKgM3": 821.0992768461183,
+      "HeatCapacityJKgK": 2316.4260000000004,
+      "ThermalConductivityWmK": 81.29316001891891,
+      "MeltingPointK": 448,
+      "YieldStrengthPa": 10291013.710154055,
+      "TensileStrengthPa": 16283451.675569221,
+      "HardnessBrinell": 4.719841065382383,
+      "Reflectivity": 0.8075474425222616,
+      "Elasticity": 0.5,
+      "ReflectivityOnsetNm": 0,
+      "ReflectivityFullNm": 0,
+      "HasReflectivityEdge": false
+    },
+    {
+      "Key": "composite:copper=0.250|plastic=0.250|stainless-steel=0.500",
+      "DensityKgM3": 3735.4306495964047,
+      "HeatCapacityJKgK": 721.25,
+      "ThermalConductivityWmK": 45.75210059044056,
+      "MeltingPointK": 448,
+      "YieldStrengthPa": 103852340.26196742,
+      "TensileStrengthPa": 145978534.04689395,
+      "HardnessBrinell": 42.31261856431709,
+      "Reflectivity": 0.5519603325097503,
+      "Elasticity": 0.5000000000000001,
+      "ReflectivityOnsetNm": 0,
+      "ReflectivityFullNm": 0,
+      "HasReflectivityEdge": false
+    },
+    {
+      "Key": "composite:copper=0.410|stainless-steel=0.169|tungsten=0.421",
+      "DensityKgM3": 11274.287624727283,
+      "HeatCapacityJKgK": 298.764,
+      "ThermalConductivityWmK": 253.30391186466096,
+      "MeltingPointK": 1357.77001953125,
+      "YieldStrengthPa": 271767871.5140123,
+      "TensileStrengthPa": 405716980.7482776,
+      "HardnessBrinell": 117.59912485457322,
+      "Reflectivity": 0.8500000238418579,
+      "Elasticity": 0.49999999999999994,
+      "ReflectivityOnsetNm": 0,
+      "ReflectivityFullNm": 0,
+      "HasReflectivityEdge": false
+    },
+    {
+      "Key": "composite:copper=0.474|plastic=0.526",
+      "DensityKgM3": 2347.6855035028707,
+      "HeatCapacityJKgK": 971.49,
+      "ThermalConductivityWmK": 50.00433367767342,
+      "MeltingPointK": 448,
+      "YieldStrengthPa": 70000000,
+      "TensileStrengthPa": 123661643.09739281,
+      "HardnessBrinell": 35.843954520983424,
+      "Reflectivity": 0.4558885481251552,
+      "Elasticity": 0.5,
+      "ReflectivityOnsetNm": 0,
+      "ReflectivityFullNm": 0,
+      "HasReflectivityEdge": false
+    },
+    {
+      "Key": "composite:copper=0.545|stainless-steel=0.455",
+      "DensityKgM3": 8496.112270054997,
+      "HeatCapacityJKgK": 437.32500000000005,
+      "ThermalConductivityWmK": 215.10665618358246,
+      "MeltingPointK": 1357.77001953125,
+      "YieldStrengthPa": 140066375.8771098,
+      "TensileStrengthPa": 217583918.0732031,
+      "HardnessBrinell": 63.06780234005887,
+      "Reflectivity": 0.8500000238418579,
+      "Elasticity": 0.5,
+      "ReflectivityOnsetNm": 0,
+      "ReflectivityFullNm": 0,
+      "HasReflectivityEdge": false
+    },
+    {
+      "Key": "composite:copper=0.555|stainless-steel=0.167|titanium=0.278",
+      "DensityKgM3": 6871.1056608409535,
+      "HeatCapacityJKgK": 443.3446553446553,
+      "ThermalConductivityWmK": 176.02795291541082,
+      "MeltingPointK": 1357.77001953125,
+      "YieldStrengthPa": 439691395.51511145,
+      "TensileStrengthPa": 533737078.3588244,
+      "HardnessBrinell": 154.70639952429693,
+      "Reflectivity": 0.850000023841858,
+      "Elasticity": 0.5000000000000001,
+      "ReflectivityOnsetNm": 0,
+      "ReflectivityFullNm": 0,
+      "HasReflectivityEdge": false
+    },
+    {
+      "Key": "composite:fissile-fuels=0.702|graphite=0.175|stainless-steel=0.117|titanium=0.006",
+      "DensityKgM3": 5643.521392767525,
+      "HeatCapacityJKgK": 350.876,
+      "ThermalConductivityWmK": 70.379594482602,
+      "MeltingPointK": 1673,
+      "YieldStrengthPa": 77046403.7163588,
+      "TensileStrengthPa": 77581455.40596655,
+      "HardnessBrinell": 22.487378378541028,
+      "Reflectivity": 0.8500000238418578,
+      "Elasticity": 0.49999999999999994,
+      "ReflectivityOnsetNm": 0,
+      "ReflectivityFullNm": 0,
+      "HasReflectivityEdge": false
+    },
+    {
+      "Key": "composite:iron=0.893|stainless-steel=0.107",
+      "DensityKgM3": 7887.292058942332,
+      "HeatCapacityJKgK": 454.457,
+      "ThermalConductivityWmK": 73.63793002884218,
+      "MeltingPointK": 1673,
+      "YieldStrengthPa": 67406267.66257834,
+      "TensileStrengthPa": 335758508.27607226,
+      "HardnessBrinell": 97.32130674668761,
+      "Reflectivity": 0.8500000238418579,
+      "Elasticity": 0.49999999999999994,
+      "ReflectivityOnsetNm": 0,
+      "ReflectivityFullNm": 0,
+      "HasReflectivityEdge": false
+    },
+    {
+      "Key": "composite:nickel=0.219|stainless-steel=0.521|tungsten=0.260",
+      "DensityKgM3": 9691.693129647367,
+      "HeatCapacityJKgK": 392.576,
+      "ThermalConductivityWmK": 54.53371789136976,
+      "MeltingPointK": 1673,
+      "YieldStrengthPa": 247680869.70155635,
+      "TensileStrengthPa": 339182892.07902527,
+      "HardnessBrinell": 98.3138817620363,
+      "Reflectivity": 0.8500000238418579,
+      "Elasticity": 0.5,
+      "ReflectivityOnsetNm": 0,
+      "ReflectivityFullNm": 0,
+      "HasReflectivityEdge": false
+    },
+    {
+      "Key": "composite:nickel=0.320|stainless-steel=0.680",
+      "DensityKgM3": 8269.741361703707,
+      "HeatCapacityJKgK": 482.08000000000004,
+      "ThermalConductivityWmK": 38.461569942441145,
+      "MeltingPointK": 1673,
+      "YieldStrengthPa": 168656770.45619118,
+      "TensileStrengthPa": 245301342.39402884,
+      "HardnessBrinell": 71.10183837508082,
+      "Reflectivity": 0.8500000238418579,
+      "Elasticity": 0.5,
+      "ReflectivityOnsetNm": 0,
+      "ReflectivityFullNm": 0,
+      "HasReflectivityEdge": false
+    },
+    {
+      "Key": "composite:plastic=0.429|stainless-steel=0.571",
+      "DensityKgM3": 2662.191918548256,
+      "HeatCapacityJKgK": 929,
+      "ThermalConductivityWmK": 3.283524005765543,
+      "MeltingPointK": 448,
+      "YieldStrengthPa": 97552022.48702537,
+      "TensileStrengthPa": 129951464.5595701,
+      "HardnessBrinell": 37.66709117668699,
+      "Reflectivity": 0.4855062860420505,
+      "Elasticity": 0.5,
+      "ReflectivityOnsetNm": 0,
+      "ReflectivityFullNm": 0,
+      "HasReflectivityEdge": false
+    },
+    {
+      "Key": "composite:plastic=0.500|stainless-steel=0.500",
+      "DensityKgM3": 2397.4495217853346,
+      "HeatCapacityJKgK": 1000,
+      "ThermalConductivityWmK": 2.637938252670985,
+      "MeltingPointK": 448,
+      "YieldStrengthPa": 91726886.2911796,
+      "TensileStrengthPa": 125733262.48671626,
+      "HardnessBrinell": 36.44442390919312,
+      "Reflectivity": 0.46742827644003565,
+      "Elasticity": 0.5,
+      "ReflectivityOnsetNm": 0,
+      "ReflectivityFullNm": 0,
+      "HasReflectivityEdge": false
+    },
+    {
+      "Key": "composite:stainless-steel=0.822|titanium=0.178",
+      "DensityKgM3": 6996.403090736084,
+      "HeatCapacityJKgK": 504.628,
+      "ThermalConductivityWmK": 13.601251406620536,
+      "MeltingPointK": 1673,
+      "YieldStrengthPa": 401944522.31386685,
+      "TensileStrengthPa": 421622893.0837476,
+      "HardnessBrinell": 122.20953422717322,
+      "Reflectivity": 0.8500000238418579,
+      "Elasticity": 0.5,
+      "ReflectivityOnsetNm": 0,
+      "ReflectivityFullNm": 0,
+      "HasReflectivityEdge": false
+    },
+    {
+      "Key": "composite:stainless-steel=0.872|tungsten=0.128",
+      "DensityKgM3": 8648.115786171977,
+      "HeatCapacityJKgK": 453.152,
+      "ThermalConductivityWmK": 25.28758721826602,
+      "MeltingPointK": 1673,
+      "YieldStrengthPa": 245685127.9293812,
+      "TensileStrengthPa": 258876865.17004976,
+      "HardnessBrinell": 75.0367725130579,
+      "Reflectivity": 0.850000023841858,
+      "Elasticity": 0.5,
+      "ReflectivityOnsetNm": 0,
+      "ReflectivityFullNm": 0,
+      "HasReflectivityEdge": false
+    },
+    {
+      "Key": "composite:titanium=0.667|tungsten=0.333",
+      "DensityKgM3": 5958.828543331644,
+      "HeatCapacityJKgK": 395.46400000000006,
+      "ThermalConductivityWmK": 23.797793154769735,
+      "MeltingPointK": 1878,
+      "YieldStrengthPa": 866634316.7025479,
+      "TensileStrengthPa": 953084388.4532584,
+      "HardnessBrinell": 276.2563444792053,
+      "Reflectivity": 0.850000023841858,
+      "Elasticity": 0.5,
+      "ReflectivityOnsetNm": 0,
+      "ReflectivityFullNm": 0,
+      "HasReflectivityEdge": false
+    },
+    {
+      "Key": "copper",
+      "DensityKgM3": 8960,
+      "HeatCapacityJKgK": 385,
+      "ThermalConductivityWmK": 401,
+      "MeltingPointK": 1357.77001953125,
+      "YieldStrengthPa": 70000000,
+      "TensileStrengthPa": 220000000,
+      "HardnessBrinell": 63.768115942028984,
+      "Reflectivity": 0.8500000238418579,
+      "Elasticity": 0.5,
+      "ReflectivityOnsetNm": 0,
+      "ReflectivityFullNm": 0,
+      "HasReflectivityEdge": false
+    },
+    {
+      "Key": "stainless-steel",
+      "DensityKgM3": 8000,
+      "HeatCapacityJKgK": 500,
+      "ThermalConductivityWmK": 16.299999237060547,
+      "MeltingPointK": 1673,
+      "YieldStrengthPa": 215000000,
+      "TensileStrengthPa": 215000000,
+      "HardnessBrinell": 62.31884057971015,
+      "Reflectivity": 0.8500000238418579,
+      "Elasticity": 0.5,
+      "ReflectivityOnsetNm": 0,
+      "ReflectivityFullNm": 0,
+      "HasReflectivityEdge": false
+    }
+  ],
+  "Slices": [
+    {
+      "SliceId": "plan",
+      "WidthM": 63.09432077503665,
+      "HeightM": 50.154715463433405,
+      "DepthM": 12.457581291371566,
+      "ArmorOutlineM": [
+        {
+          "X": -30.81562135170519,
+          "Y": -1.1280168907779813,
+          "Length": 30.836260172036898
+        },
+        {
+          "X": -26.96289483080874,
+          "Y": -4.980743411674431,
+          "Length": 27.419071876892385
+        },
+        {
+          "X": -12.8165578145989,
+          "Y": -4.980743411674431,
+          "Length": 13.750343964712096
+        },
+        {
+          "X": -11.467515587516417,
+          "Y": -3.6317011845919476,
+          "Length": 12.028847294903139
+        },
+        {
+          "X": -6.378569163119911,
+          "Y": -8.720647608988452,
+          "Length": 10.804436093052717
+        },
+        {
+          "X": 19.282373663845448,
+          "Y": -8.720647608988452,
+          "Length": 21.162694271578857
+        },
+        {
+          "X": 22.208095729943054,
+          "Y": -5.794925542890846,
+          "Length": 22.951703161159166
+        },
+        {
+          "X": 22.304315005748148,
+          "Y": -5.891144818695934,
+          "Length": 23.069201441543008
+        },
+        {
+          "X": 25.041312168617896,
+          "Y": -5.891144818695934,
+          "Length": 25.72494708256984
+        },
+        {
+          "X": 29.396904561461554,
+          "Y": -1.5355524258522761,
+          "Length": 29.436982166115804
+        },
+        {
+          "X": 29.790189097078603,
+          "Y": -1.5355524258522708,
+          "Length": 29.82973831082401
+        },
+        {
+          "X": 30.085082315892052,
+          "Y": -1.2406592070388216,
+          "Length": 30.11065281959212
+        },
+        {
+          "X": 30.085082315892052,
+          "Y": 16.60360945153913,
+          "Length": 34.36265450708429
+        },
+        {
+          "X": 29.7901890970786,
+          "Y": 16.898502670352578,
+          "Length": 34.24930304312212
+        },
+        {
+          "X": 5.253623912986228,
+          "Y": 16.898502670352578,
+          "Length": 17.696326079698405
+        },
+        {
+          "X": -2.9242311483778973,
+          "Y": 8.720647608988452,
+          "Length": 9.197870543190936
+        },
+        {
+          "X": -6.378569163119911,
+          "Y": 8.720647608988452,
+          "Length": 10.804436093052717
+        },
+        {
+          "X": -11.467515587516417,
+          "Y": 3.6317011845919476,
+          "Length": 12.028847294903139
+        },
+        {
+          "X": -12.8165578145989,
+          "Y": 4.980743411674431,
+          "Length": 13.750343964712096
+        },
+        {
+          "X": -26.96289483080874,
+          "Y": 4.980743411674431,
+          "Length": 27.419071876892385
+        },
+        {
+          "X": -30.81562135170519,
+          "Y": 1.1280168907779813,
+          "Length": 30.836260172036898
+        }
+      ],
+      "Blocks": [
+        {
+          "SlotId": "r0.0:default-design-passive-sensor-s50",
+          "Shape": 2,
+          "BoundsM": {
+            "X": 30.085082315892056,
+            "Y": -0.07759143193892055,
+            "Width": 0.1551828638778411,
+            "Height": 0.1551828638778411,
+            "MaxX": 30.240265179769896,
+            "MaxY": 0.07759143193892055,
+            "Center": {
+              "X": 30.162673747830976,
+              "Y": 0,
+              "Length": 30.162673747830976
+            },
+            "Area": 0.02408172124132856
+          },
+          "MaterialKey": "stainless-steel",
+          "Bond": 2,
+          "Contents": 2,
+          "MassKg": 30,
+          "ThicknessM": 0.007759143193892056,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "r0.0:default-design-passive-sensor-s50",
+          "Shape": 0,
+          "BoundsM": {
+            "X": 30.092841459085946,
+            "Y": -0.062073145551136445,
+            "Width": 0.0698322887450285,
+            "Height": 0.12414629110227289,
+            "MaxX": 30.162673747830976,
+            "MaxY": 0.062073145551136445,
+            "Center": {
+              "X": 30.12775760345846,
+              "Y": 0,
+              "Length": 30.12775760345846
+            },
+            "Area": 0.008669419646878283
+          },
+          "MaterialKey": "composite:copper=0.250|plastic=0.250|stainless-steel=0.500",
+          "Bond": 2,
+          "Contents": 0,
+          "MassKg": 40,
+          "ThicknessM": 0,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "r0.0:default-design-passive-sensor-s50",
+          "Shape": 1,
+          "BoundsM": {
+            "X": 30.162673747830976,
+            "Y": -0.0698322887450285,
+            "Width": 0.06983228874502849,
+            "Height": 0.139664577490057,
+            "MaxX": 30.232506036576005,
+            "MaxY": 0.0698322887450285,
+            "Center": {
+              "X": 30.19758989220349,
+              "Y": 0,
+              "Length": 30.19758989220349
+            },
+            "Area": 0.009753097102738067
+          },
+          "MaterialKey": "composite:aluminium=0.500|plastic=0.500",
+          "Bond": 1,
+          "Contents": 0,
+          "MassKg": 20,
+          "ThicknessM": 0,
+          "RadiusM": 0.034916144372514245
+        },
+        {
+          "SlotId": "r1.0:default-design-bridge-well",
+          "Shape": 2,
+          "BoundsM": {
+            "X": 26.48042503833523,
+            "Y": -1.034552425852274,
+            "Width": 3.103657277556822,
+            "Height": 2.069104851704548,
+            "MaxX": 29.584082315892054,
+            "MaxY": 1.034552425852274,
+            "Center": {
+              "X": 28.03225367711364,
+              "Y": 0,
+              "Length": 28.03225367711364
+            },
+            "Area": 6.421792331020949
+          },
+          "MaterialKey": "composite:iron=0.893|stainless-steel=0.107",
+          "Bond": 2,
+          "Contents": 2,
+          "MassKg": 373,
+          "ThicknessM": 0.12414629110227288,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "r1.0:default-design-bridge-well",
+          "Shape": 0,
+          "BoundsM": {
+            "X": 26.66664447498864,
+            "Y": -0.9104061347500011,
+            "Width": 1.5518286387784113,
+            "Height": 1.8208122695000022,
+            "MaxX": 28.21847311376705,
+            "MaxY": 0.9104061347500011,
+            "Center": {
+              "X": 27.442558794377845,
+              "Y": 0,
+              "Length": 27.442558794377845
+            },
+            "Area": 2.825588625649218
+          },
+          "MaterialKey": "composite:aluminium=0.455|iron=0.318|plastic=0.227",
+          "Bond": 2,
+          "Contents": 9,
+          "MassKg": 211,
+          "ThicknessM": 0,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "r1.0:default-design-bridge-well",
+          "Shape": 0,
+          "BoundsM": {
+            "X": 28.21847311376705,
+            "Y": -0.6207314555113644,
+            "Width": 0.6207314555113643,
+            "Height": 1.2414629110227289,
+            "MaxX": 28.839204569278415,
+            "MaxY": 0.6207314555113644,
+            "Center": {
+              "X": 28.52883884152273,
+              "Y": 0,
+              "Length": 28.52883884152273
+            },
+            "Area": 0.7706150797225139
+          },
+          "MaterialKey": "composite:aluminium=0.235|copper=0.589|plastic=0.176",
+          "Bond": 2,
+          "Contents": 0,
+          "MassKg": 136,
+          "ThicknessM": 0,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "r1.0:default-design-bridge-well",
+          "Shape": 0,
+          "BoundsM": {
+            "X": 28.839204569278415,
+            "Y": -0.9104061347500011,
+            "Width": 0.5586583099602277,
+            "Height": 1.8208122695000022,
+            "MaxX": 29.397862879238644,
+            "MaxY": 0.9104061347500011,
+            "Center": {
+              "X": 29.11853372425853,
+              "Y": 0,
+              "Length": 29.11853372425853
+            },
+            "Area": 1.0172119052337179
+          },
+          "MaterialKey": "composite:aluminium=0.400|plastic=0.100|stainless-steel=0.500",
+          "Bond": 2,
+          "Contents": 0,
+          "MassKg": 80,
+          "ThicknessM": 0,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "r10.0:default-design-battery-2t",
+          "Shape": 2,
+          "BoundsM": {
+            "X": -27.747955691315394,
+            "Y": 0.23133295504929963,
+            "Width": 0.2883364182385034,
+            "Height": 0.19222427882566895,
+            "MaxX": -27.45961927307689,
+            "MaxY": 0.4235572338749686,
+            "Center": {
+              "X": -27.603787482196143,
+              "Y": 0.3274450944621341,
+              "Length": 27.605729543921417
+            },
+            "Area": 0.05542526005507278
+          },
+          "MaterialKey": "composite:aluminium=0.455|plastic=0.545",
+          "Bond": 2,
+          "Contents": 2,
+          "MassKg": 220,
+          "ThicknessM": 0.009611213941283447,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "r10.0:default-design-battery-2t",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -27.73353887040347,
+            "Y": 0.24094416899058307,
+            "Width": 0.2162523136788776,
+            "Height": 0.17300185094310205,
+            "MaxX": -27.517286556724592,
+            "MaxY": 0.4139460199336851,
+            "Center": {
+              "X": -27.62541271356403,
+              "Y": 0.3274450944621341,
+              "Length": 27.627353255146115
+            },
+            "Area": 0.037412050537174134
+          },
+          "MaterialKey": "composite:copper=0.098|graphite=0.135|lithium=0.538|plastic=0.162|rare-earth-elements=0.067",
+          "Bond": 2,
+          "Contents": 0,
+          "MassKg": 1486,
+          "ThicknessM": 0,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "r10.0:default-design-battery-2t",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -27.517286556724592,
+            "Y": 0.24094416899058307,
+            "Width": 0.02018354927669526,
+            "Height": 0.17300185094310205,
+            "MaxX": -27.497103007447897,
+            "MaxY": 0.4139460199336851,
+            "Center": {
+              "X": -27.507194782086245,
+              "Y": 0.3274450944621341,
+              "Length": 27.509143662962686
+            },
+            "Area": 0.0034917913834695883
+          },
+          "MaterialKey": "copper",
+          "Bond": 1,
+          "Contents": 0,
+          "MassKg": 218,
+          "ThicknessM": 0,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "r10.0:default-design-battery-2t",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -27.497103007447897,
+            "Y": 0.27938902475571686,
+            "Width": 0.023066913459080268,
+            "Height": 0.09611213941283447,
+            "MaxX": -27.47403609398882,
+            "MaxY": 0.37550116416855134,
+            "Center": {
+              "X": -27.485569550718356,
+              "Y": 0.3274450944621341,
+              "Length": 27.487519964836103
+            },
+            "Area": 0.0022170104022029105
+          },
+          "MaterialKey": "composite:copper=0.474|plastic=0.526",
+          "Bond": 2,
+          "Contents": 0,
+          "MassKg": 76,
+          "ThicknessM": 0,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "r10.1:default-design-battery-2t",
+          "Shape": 2,
+          "BoundsM": {
+            "X": -27.747955691315394,
+            "Y": -0.4235572338749686,
+            "Width": 0.2883364182385034,
+            "Height": 0.19222427882566895,
+            "MaxX": -27.45961927307689,
+            "MaxY": -0.23133295504929963,
+            "Center": {
+              "X": -27.603787482196143,
+              "Y": -0.3274450944621341,
+              "Length": 27.605729543921417
+            },
+            "Area": 0.05542526005507278
+          },
+          "MaterialKey": "composite:aluminium=0.455|plastic=0.545",
+          "Bond": 2,
+          "Contents": 2,
+          "MassKg": 220,
+          "ThicknessM": 0.009611213941283447,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "r10.1:default-design-battery-2t",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -27.73353887040347,
+            "Y": -0.4139460199336851,
+            "Width": 0.2162523136788776,
+            "Height": 0.17300185094310205,
+            "MaxX": -27.517286556724592,
+            "MaxY": -0.24094416899058307,
+            "Center": {
+              "X": -27.62541271356403,
+              "Y": -0.3274450944621341,
+              "Length": 27.627353255146115
+            },
+            "Area": 0.037412050537174134
+          },
+          "MaterialKey": "composite:copper=0.098|graphite=0.135|lithium=0.538|plastic=0.162|rare-earth-elements=0.067",
+          "Bond": 2,
+          "Contents": 0,
+          "MassKg": 1486,
+          "ThicknessM": 0,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "r10.1:default-design-battery-2t",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -27.517286556724592,
+            "Y": -0.4139460199336851,
+            "Width": 0.02018354927669526,
+            "Height": 0.17300185094310205,
+            "MaxX": -27.497103007447897,
+            "MaxY": -0.24094416899058307,
+            "Center": {
+              "X": -27.507194782086245,
+              "Y": -0.3274450944621341,
+              "Length": 27.509143662962686
+            },
+            "Area": 0.0034917913834695883
+          },
+          "MaterialKey": "copper",
+          "Bond": 1,
+          "Contents": 0,
+          "MassKg": 218,
+          "ThicknessM": 0,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "r10.1:default-design-battery-2t",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -27.497103007447897,
+            "Y": -0.37550116416855134,
+            "Width": 0.023066913459080268,
+            "Height": 0.09611213941283447,
+            "MaxX": -27.47403609398882,
+            "MaxY": -0.27938902475571686,
+            "Center": {
+              "X": -27.485569550718356,
+              "Y": -0.3274450944621341,
+              "Length": 27.487519964836103
+            },
+            "Area": 0.0022170104022029105
+          },
+          "MaterialKey": "composite:copper=0.474|plastic=0.526",
+          "Bond": 2,
+          "Contents": 0,
+          "MassKg": 76,
+          "ThicknessM": 0,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "r11.0:default-design-reactor-5t",
+          "Shape": 2,
+          "BoundsM": {
+            "X": 19.281373663845446,
+            "Y": -0.316765694437075,
+            "Width": 0.6335313888741501,
+            "Height": 0.63353138887415,
+            "MaxX": 19.914905052719597,
+            "MaxY": 0.316765694437075,
+            "Center": {
+              "X": 19.59813935828252,
+              "Y": 0,
+              "Length": 19.59813935828252
+            },
+            "Area": 0.4013620206888095
+          },
+          "MaterialKey": "stainless-steel",
+          "Bond": 2,
+          "Contents": 2,
+          "MassKg": 789.7231702692453,
+          "ThicknessM": 0.050682511109931994,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "r11.0:default-design-reactor-5t",
+          "Shape": 0,
+          "BoundsM": {
+            "X": 19.360565087454713,
+            "Y": -0.22173598610595247,
+            "Width": 0.47514854165561243,
+            "Height": 0.44347197221190493,
+            "MaxX": 19.835713629110327,
+            "MaxY": 0.22173598610595247,
+            "Center": {
+              "X": 19.59813935828252,
+              "Y": 0,
+              "Length": 19.59813935828252
+            },
+            "Area": 0.21071506086162492
+          },
+          "MaterialKey": "composite:fissile-fuels=0.702|graphite=0.175|stainless-steel=0.117|titanium=0.006",
+          "Bond": 2,
+          "Contents": 0,
+          "MassKg": 2025.9764884338263,
+          "ThicknessM": 0,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "r11.0:default-design-reactor-5t",
+          "Shape": 0,
+          "BoundsM": {
+            "X": 19.914905052719597,
+            "Y": -0.190059416662245,
+            "Width": 0.2375742708278063,
+            "Height": 0.38011883332449,
+            "MaxX": 20.152479323547404,
+            "MaxY": 0.190059416662245,
+            "Center": {
+              "X": 20.0336921881335,
+              "Y": 0,
+              "Length": 20.0336921881335
+            },
+            "Area": 0.09030645465498215
+          },
+          "MaterialKey": "composite:nickel=0.320|stainless-steel=0.680",
+          "Bond": 2,
+          "Contents": 6,
+          "MassKg": 465.49108835798256,
+          "ThicknessM": 0,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "r11.0:default-design-reactor-5t",
+          "Shape": 0,
+          "BoundsM": {
+            "X": 20.152479323547404,
+            "Y": -0.25341255554965997,
+            "Width": 0.39595711804634376,
+            "Height": 0.5068251110993199,
+            "MaxX": 20.548436441593747,
+            "MaxY": 0.25341255554965997,
+            "Center": {
+              "X": 20.350457882570577,
+              "Y": 0,
+              "Length": 20.350457882570577
+            },
+            "Area": 0.20068101034440472
+          },
+          "MaterialKey": "composite:nickel=0.219|stainless-steel=0.521|tungsten=0.260",
+          "Bond": 2,
+          "Contents": 0,
+          "MassKg": 455.06257110352675,
+          "ThicknessM": 0,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "r11.0:default-design-reactor-5t",
+          "Shape": 0,
+          "BoundsM": {
+            "X": 20.548436441593747,
+            "Y": -0.25341255554965997,
+            "Width": 0.19005941666224502,
+            "Height": 0.5068251110993199,
+            "MaxX": 20.73849585825599,
+            "MaxY": 0.25341255554965997,
+            "Center": {
+              "X": 20.64346614992487,
+              "Y": 0,
+              "Length": 20.64346614992487
+            },
+            "Area": 0.09632688496531427
+          },
+          "MaterialKey": "composite:aluminium=0.320|copper=0.587|stainless-steel=0.093",
+          "Bond": 2,
+          "Contents": 0,
+          "MassKg": 841.8657565415244,
+          "ThicknessM": 0,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "r11.0:default-design-reactor-5t",
+          "Shape": 0,
+          "BoundsM": {
+            "X": 20.73849585825599,
+            "Y": -0.316765694437075,
+            "Width": 0.1267062777748299,
+            "Height": 0.63353138887415,
+            "MaxX": 20.86520213603082,
+            "MaxY": 0.316765694437075,
+            "Center": {
+              "X": 20.801848997143406,
+              "Y": 0,
+              "Length": 20.801848997143406
+            },
+            "Area": 0.08027240413776182
+          },
+          "MaterialKey": "composite:aluminium=0.766|copper=0.234",
+          "Bond": 2,
+          "Contents": 6,
+          "MassKg": 421.88092529389456,
+          "ThicknessM": 0,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "r12.0:default-design-raptor",
+          "Shape": 1,
+          "BoundsM": {
+            "X": -31.547160387518325,
+            "Y": -0.7833851322318224,
+            "Width": 0.5120773250691951,
+            "Height": 0.5852312286505088,
+            "MaxX": -31.03508306244913,
+            "MaxY": -0.19815390358131357,
+            "Center": {
+              "X": -31.29112172498373,
+              "Y": -0.490769517906568,
+              "Length": 31.29497009948172
+            },
+            "Area": 0.29968364211431103
+          },
+          "MaterialKey": "composite:titanium=0.667|tungsten=0.333",
+          "Bond": 1,
+          "Contents": 0,
+          "MassKg": 300,
+          "ThicknessM": 0,
+          "RadiusM": 0.25603866253459756
+        },
+        {
+          "SlotId": "r12.0:default-design-raptor",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -31.03508306244913,
+            "Y": -0.7102312286505088,
+            "Width": 0.365769517906568,
+            "Height": 0.43892342148788155,
+            "MaxX": -30.66931354454256,
+            "MaxY": -0.27130780716262726,
+            "Center": {
+              "X": -30.852198303495843,
+              "Y": -0.49076951790656803,
+              "Length": 30.85610142059327
+            },
+            "Area": 0.16054480827552378
+          },
+          "MaterialKey": "composite:copper=0.555|stainless-steel=0.167|titanium=0.278",
+          "Bond": 2,
+          "Contents": 0,
+          "MassKg": 540,
+          "ThicknessM": 0,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "r12.0:default-design-raptor",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -30.66931354454256,
+            "Y": -0.856539035813136,
+            "Width": 0.5852312286505088,
+            "Height": 0.731539035813136,
+            "MaxX": -30.08408231589205,
+            "MaxY": -0.125,
+            "Center": {
+              "X": -30.376697930217308,
+              "Y": -0.490769517906568,
+              "Length": 30.380662136684492
+            },
+            "Area": 0.4281194887347301
+          },
+          "MaterialKey": "composite:aluminium=0.518|copper=0.172|stainless-steel=0.181|titanium=0.129",
+          "Bond": 2,
+          "Contents": 0,
+          "MassKg": 1160,
+          "ThicknessM": 0,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "r12.1:default-design-raptor",
+          "Shape": 1,
+          "BoundsM": {
+            "X": -31.547160387518325,
+            "Y": 0.19815390358131357,
+            "Width": 0.5120773250691951,
+            "Height": 0.5852312286505088,
+            "MaxX": -31.03508306244913,
+            "MaxY": 0.7833851322318224,
+            "Center": {
+              "X": -31.29112172498373,
+              "Y": 0.490769517906568,
+              "Length": 31.29497009948172
+            },
+            "Area": 0.29968364211431103
+          },
+          "MaterialKey": "composite:titanium=0.667|tungsten=0.333",
+          "Bond": 1,
+          "Contents": 0,
+          "MassKg": 300,
+          "ThicknessM": 0,
+          "RadiusM": 0.25603866253459756
+        },
+        {
+          "SlotId": "r12.1:default-design-raptor",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -31.03508306244913,
+            "Y": 0.2713078071626272,
+            "Width": 0.365769517906568,
+            "Height": 0.43892342148788155,
+            "MaxX": -30.66931354454256,
+            "MaxY": 0.7102312286505088,
+            "Center": {
+              "X": -30.852198303495843,
+              "Y": 0.490769517906568,
+              "Length": 30.85610142059327
+            },
+            "Area": 0.16054480827552378
+          },
+          "MaterialKey": "composite:copper=0.555|stainless-steel=0.167|titanium=0.278",
+          "Bond": 2,
+          "Contents": 0,
+          "MassKg": 540,
+          "ThicknessM": 0,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "r12.1:default-design-raptor",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -30.66931354454256,
+            "Y": 0.125,
+            "Width": 0.5852312286505088,
+            "Height": 0.731539035813136,
+            "MaxX": -30.08408231589205,
+            "MaxY": 0.856539035813136,
+            "Center": {
+              "X": -30.376697930217308,
+              "Y": 0.490769517906568,
+              "Length": 30.380662136684492
+            },
+            "Area": 0.4281194887347301
+          },
+          "MaterialKey": "composite:aluminium=0.518|copper=0.172|stainless-steel=0.181|titanium=0.129",
+          "Bond": 2,
+          "Contents": 0,
+          "MassKg": 1160,
+          "ThicknessM": 0,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "r2.0:default-design-crew-quarters-10",
+          "Shape": 2,
+          "BoundsM": {
+            "X": 21.365202136030817,
+            "Y": 0,
+            "Width": 4.615222902304407,
+            "Height": 3.0768152682029384,
+            "MaxX": 25.980425038335223,
+            "MaxY": 3.0768152682029384,
+            "Center": {
+              "X": 23.672813587183022,
+              "Y": 1.5384076341014692,
+              "Length": 23.722748600914244
+            },
+            "Area": 14.200188291970079
+          },
+          "MaterialKey": "composite:aluminium=0.219|stainless-steel=0.781",
+          "Bond": 2,
+          "Contents": 2,
+          "MassKg": 725.8205998868139,
+          "ThicknessM": 0.1846089160921763,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "r2.0:default-design-crew-quarters-10",
+          "Shape": 0,
+          "BoundsM": {
+            "X": 21.642115510169084,
+            "Y": 0.18460891609217622,
+            "Width": 3.138351573566997,
+            "Height": 2.707597436018586,
+            "MaxX": 24.78046708373608,
+            "MaxY": 2.892206352110762,
+            "Center": {
+              "X": 23.211291296952584,
+              "Y": 1.5384076341014692,
+              "Length": 23.262217042247894
+            },
+            "Area": 8.497392673914897
+          },
+          "MaterialKey": "composite:aluminium=0.467|plastic=0.533",
+          "Bond": 2,
+          "Contents": 9,
+          "MassKg": 795.899830220713,
+          "ThicknessM": 0,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "r2.0:default-design-crew-quarters-10",
+          "Shape": 0,
+          "BoundsM": {
+            "X": 24.78046708373608,
+            "Y": 0.18460891609217622,
+            "Width": 0.9230445804608811,
+            "Height": 2.707597436018586,
+            "MaxX": 25.703511664196963,
+            "MaxY": 2.892206352110762,
+            "Center": {
+              "X": 25.241989373966522,
+              "Y": 1.5384076341014692,
+              "Length": 25.28882610174107
+            },
+            "Area": 2.499233139386733
+          },
+          "MaterialKey": "composite:plastic=0.429|stainless-steel=0.571",
+          "Bond": 2,
+          "Contents": 0,
+          "MassKg": 247.27956989247312,
+          "ThicknessM": 0,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "r2.1:default-design-crew-quarters-10",
+          "Shape": 2,
+          "BoundsM": {
+            "X": 21.365202136030817,
+            "Y": -3.0768152682029384,
+            "Width": 4.615222902304407,
+            "Height": 3.0768152682029384,
+            "MaxX": 25.980425038335223,
+            "MaxY": 0,
+            "Center": {
+              "X": 23.672813587183022,
+              "Y": -1.5384076341014692,
+              "Length": 23.722748600914244
+            },
+            "Area": 14.200188291970079
+          },
+          "MaterialKey": "composite:aluminium=0.219|stainless-steel=0.781",
+          "Bond": 2,
+          "Contents": 2,
+          "MassKg": 725.8205998868139,
+          "ThicknessM": 0.1846089160921763,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "r2.1:default-design-crew-quarters-10",
+          "Shape": 0,
+          "BoundsM": {
+            "X": 21.642115510169084,
+            "Y": -2.892206352110762,
+            "Width": 3.138351573566997,
+            "Height": 2.707597436018586,
+            "MaxX": 24.78046708373608,
+            "MaxY": -0.18460891609217622,
+            "Center": {
+              "X": 23.211291296952584,
+              "Y": -1.5384076341014692,
+              "Length": 23.262217042247894
+            },
+            "Area": 8.497392673914897
+          },
+          "MaterialKey": "composite:aluminium=0.467|plastic=0.533",
+          "Bond": 2,
+          "Contents": 9,
+          "MassKg": 795.899830220713,
+          "ThicknessM": 0,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "r2.1:default-design-crew-quarters-10",
+          "Shape": 0,
+          "BoundsM": {
+            "X": 24.78046708373608,
+            "Y": -2.892206352110762,
+            "Width": 0.9230445804608811,
+            "Height": 2.707597436018586,
+            "MaxX": 25.703511664196963,
+            "MaxY": -0.18460891609217622,
+            "Center": {
+              "X": 25.241989373966522,
+              "Y": -1.5384076341014692,
+              "Length": 25.28882610174107
+            },
+            "Area": 2.499233139386733
+          },
+          "MaterialKey": "composite:plastic=0.429|stainless-steel=0.571",
+          "Bond": 2,
+          "Contents": 0,
+          "MassKg": 247.27956989247312,
+          "ThicknessM": 0,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "r3.0:default-design-crew-quarters-1",
+          "Shape": 2,
+          "BoundsM": {
+            "X": 22.80531500574815,
+            "Y": 3.076815268202939,
+            "Width": 1.7349971628697467,
+            "Height": 1.1566647752464978,
+            "MaxX": 24.540312168617895,
+            "MaxY": 4.233480043449436,
+            "Center": {
+              "X": 23.672813587183022,
+              "Y": 3.6551476558261875,
+              "Length": 23.953333954157795
+            },
+            "Area": 2.006810103444047
+          },
+          "MaterialKey": "composite:aluminium=0.223|stainless-steel=0.777",
+          "Bond": 2,
+          "Contents": 2,
+          "MassKg": 103,
+          "ThicknessM": 0.06939988651478987,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "r3.0:default-design-crew-quarters-1",
+          "Shape": 0,
+          "BoundsM": {
+            "X": 22.909414835520334,
+            "Y": 3.1462151547177286,
+            "Width": 1.1797980707514277,
+            "Height": 1.017865002216918,
+            "MaxX": 24.08921290627176,
+            "MaxY": 4.164080156934647,
+            "Center": {
+              "X": 23.499313870896046,
+              "Y": 3.6551476558261875,
+              "Length": 23.78188085052944
+            },
+            "Area": 1.2008751659009176
+          },
+          "MaterialKey": "composite:aluminium=0.464|plastic=0.536",
+          "Bond": 2,
+          "Contents": 9,
+          "MassKg": 112,
+          "ThicknessM": 0,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "r3.0:default-design-crew-quarters-1",
+          "Shape": 0,
+          "BoundsM": {
+            "X": 24.08921290627176,
+            "Y": 3.1462151547177286,
+            "Width": 0.3469994325739493,
+            "Height": 1.017865002216918,
+            "MaxX": 24.43621233884571,
+            "MaxY": 4.164080156934647,
+            "Center": {
+              "X": 24.262712622558738,
+              "Y": 3.6551476558261875,
+              "Length": 24.53648972837726
+            },
+            "Area": 0.3531985782061522
+          },
+          "MaterialKey": "composite:plastic=0.429|stainless-steel=0.571",
+          "Bond": 2,
+          "Contents": 0,
+          "MassKg": 35,
+          "ThicknessM": 0,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "r3.1:default-design-crew-quarters-1",
+          "Shape": 2,
+          "BoundsM": {
+            "X": 22.80531500574815,
+            "Y": -4.233480043449436,
+            "Width": 1.7349971628697467,
+            "Height": 1.1566647752464978,
+            "MaxX": 24.540312168617895,
+            "MaxY": -3.0768152682029384,
+            "Center": {
+              "X": 23.672813587183022,
+              "Y": -3.6551476558261875,
+              "Length": 23.953333954157795
+            },
+            "Area": 2.006810103444047
+          },
+          "MaterialKey": "composite:aluminium=0.223|stainless-steel=0.777",
+          "Bond": 2,
+          "Contents": 2,
+          "MassKg": 103,
+          "ThicknessM": 0.06939988651478987,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "r3.1:default-design-crew-quarters-1",
+          "Shape": 0,
+          "BoundsM": {
+            "X": 22.909414835520334,
+            "Y": -4.164080156934647,
+            "Width": 1.1797980707514277,
+            "Height": 1.017865002216918,
+            "MaxX": 24.08921290627176,
+            "MaxY": -3.146215154717729,
+            "Center": {
+              "X": 23.499313870896046,
+              "Y": -3.655147655826188,
+              "Length": 23.78188085052944
+            },
+            "Area": 1.2008751659009176
+          },
+          "MaterialKey": "composite:aluminium=0.464|plastic=0.536",
+          "Bond": 2,
+          "Contents": 9,
+          "MassKg": 112,
+          "ThicknessM": 0,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "r3.1:default-design-crew-quarters-1",
+          "Shape": 0,
+          "BoundsM": {
+            "X": 24.08921290627176,
+            "Y": -4.164080156934647,
+            "Width": 0.3469994325739493,
+            "Height": 1.017865002216918,
+            "MaxX": 24.43621233884571,
+            "MaxY": -3.146215154717729,
+            "Center": {
+              "X": 24.262712622558738,
+              "Y": -3.655147655826188,
+              "Length": 24.53648972837726
+            },
+            "Area": 0.3531985782061522
+          },
+          "MaterialKey": "composite:plastic=0.429|stainless-steel=0.571",
+          "Bond": 2,
+          "Contents": 0,
+          "MassKg": 35,
+          "ThicknessM": 0,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "r3.2:default-design-crew-quarters-1",
+          "Shape": 2,
+          "BoundsM": {
+            "X": 22.80531500574815,
+            "Y": 4.233480043449436,
+            "Width": 1.7349971628697467,
+            "Height": 1.1566647752464978,
+            "MaxX": 24.540312168617895,
+            "MaxY": 5.3901448186959335,
+            "Center": {
+              "X": 23.672813587183022,
+              "Y": 4.811812431072685,
+              "Length": 24.156896365331015
+            },
+            "Area": 2.006810103444047
+          },
+          "MaterialKey": "composite:aluminium=0.223|stainless-steel=0.777",
+          "Bond": 2,
+          "Contents": 2,
+          "MassKg": 103,
+          "ThicknessM": 0.06939988651478987,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "r3.2:default-design-crew-quarters-1",
+          "Shape": 0,
+          "BoundsM": {
+            "X": 22.909414835520334,
+            "Y": 4.3028799299642255,
+            "Width": 1.1797980707514277,
+            "Height": 1.017865002216918,
+            "MaxX": 24.08921290627176,
+            "MaxY": 5.320744932181143,
+            "Center": {
+              "X": 23.499313870896046,
+              "Y": 4.811812431072685,
+              "Length": 23.986898325434094
+            },
+            "Area": 1.2008751659009176
+          },
+          "MaterialKey": "composite:aluminium=0.464|plastic=0.536",
+          "Bond": 2,
+          "Contents": 9,
+          "MassKg": 112,
+          "ThicknessM": 0,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "r3.2:default-design-crew-quarters-1",
+          "Shape": 0,
+          "BoundsM": {
+            "X": 24.08921290627176,
+            "Y": 4.3028799299642255,
+            "Width": 0.3469994325739493,
+            "Height": 1.017865002216918,
+            "MaxX": 24.43621233884571,
+            "MaxY": 5.320744932181143,
+            "Center": {
+              "X": 24.262712622558738,
+              "Y": 4.811812431072685,
+              "Length": 24.735253438699527
+            },
+            "Area": 0.3531985782061522
+          },
+          "MaterialKey": "composite:plastic=0.429|stainless-steel=0.571",
+          "Bond": 2,
+          "Contents": 0,
+          "MassKg": 35,
+          "ThicknessM": 0,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "r3.3:default-design-crew-quarters-1",
+          "Shape": 2,
+          "BoundsM": {
+            "X": 22.80531500574815,
+            "Y": -5.3901448186959335,
+            "Width": 1.7349971628697467,
+            "Height": 1.1566647752464978,
+            "MaxX": 24.540312168617895,
+            "MaxY": -4.233480043449436,
+            "Center": {
+              "X": 23.672813587183022,
+              "Y": -4.811812431072685,
+              "Length": 24.156896365331015
+            },
+            "Area": 2.006810103444047
+          },
+          "MaterialKey": "composite:aluminium=0.223|stainless-steel=0.777",
+          "Bond": 2,
+          "Contents": 2,
+          "MassKg": 103,
+          "ThicknessM": 0.06939988651478987,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "r3.3:default-design-crew-quarters-1",
+          "Shape": 0,
+          "BoundsM": {
+            "X": 22.909414835520334,
+            "Y": -5.320744932181144,
+            "Width": 1.1797980707514277,
+            "Height": 1.017865002216918,
+            "MaxX": 24.08921290627176,
+            "MaxY": -4.302879929964226,
+            "Center": {
+              "X": 23.499313870896046,
+              "Y": -4.811812431072685,
+              "Length": 23.986898325434094
+            },
+            "Area": 1.2008751659009176
+          },
+          "MaterialKey": "composite:aluminium=0.464|plastic=0.536",
+          "Bond": 2,
+          "Contents": 9,
+          "MassKg": 112,
+          "ThicknessM": 0,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "r3.3:default-design-crew-quarters-1",
+          "Shape": 0,
+          "BoundsM": {
+            "X": 24.08921290627176,
+            "Y": -5.320744932181144,
+            "Width": 0.3469994325739493,
+            "Height": 1.017865002216918,
+            "MaxX": 24.43621233884571,
+            "MaxY": -4.302879929964226,
+            "Center": {
+              "X": 24.262712622558738,
+              "Y": -4.811812431072685,
+              "Length": 24.735253438699527
+            },
+            "Area": 0.3531985782061522
+          },
+          "MaterialKey": "composite:plastic=0.429|stainless-steel=0.571",
+          "Bond": 2,
+          "Contents": 0,
+          "MassKg": 35,
+          "ThicknessM": 0,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "r4.0:default-design-fuel-tank-1500",
+          "Shape": 2,
+          "BoundsM": {
+            "X": -26.756788049622195,
+            "Y": -4.479743411674431,
+            "Width": 13.439230235023294,
+            "Height": 8.959486823348861,
+            "MaxX": -13.317557814598901,
+            "MaxY": 4.479743411674431,
+            "Center": {
+              "X": -20.037172932110547,
+              "Y": 0,
+              "Length": 20.037172932110547
+            },
+            "Area": 120.40860620664282
+          },
+          "MaterialKey": "stainless-steel",
+          "Bond": 2,
+          "Contents": 2,
+          "MassKg": 20311,
+          "ThicknessM": 0.35837947293395445,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "r5.0:default-design-shuttlebay",
+          "Shape": 2,
+          "BoundsM": {
+            "X": 5.253623912986228,
+            "Y": 8.719647608988453,
+            "Width": 22.08290866568314,
+            "Height": 16.35771012272825,
+            "MaxX": 27.336532578669367,
+            "MaxY": 25.077357731716702,
+            "Center": {
+              "X": 16.295078245827796,
+              "Y": 16.898502670352578,
+              "Length": 23.475284184383444
+            },
+            "Area": 361.2258186199285
+          },
+          "MaterialKey": "composite:stainless-steel=0.822|titanium=0.178",
+          "Bond": 2,
+          "Contents": 2,
+          "MassKg": 2106,
+          "ThicknessM": 0.8178855061364125,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "r5.0:default-design-shuttlebay",
+          "Shape": 0,
+          "BoundsM": {
+            "X": 6.480452172190846,
+            "Y": 9.537533115124866,
+            "Width": 2.4536565184092396,
+            "Height": 14.721939110455425,
+            "MaxX": 8.934108690600086,
+            "MaxY": 24.25947222558029,
+            "Center": {
+              "X": 7.707280431395466,
+              "Y": 16.898502670352578,
+              "Length": 18.57314093383466
+            },
+            "Area": 36.12258186199288
+          },
+          "MaterialKey": "composite:aluminium=0.340|plastic=0.242|stainless-steel=0.418",
+          "Bond": 2,
+          "Contents": 0,
+          "MassKg": 1241,
+          "ThicknessM": 0,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "r5.0:default-design-shuttlebay",
+          "Shape": 0,
+          "BoundsM": {
+            "X": 10.160936949804704,
+            "Y": 11.991189633534102,
+            "Width": 14.721939110455425,
+            "Height": 9.81462607363695,
+            "MaxX": 24.88287606026013,
+            "MaxY": 21.80581570717105,
+            "Center": {
+              "X": 17.521906505032415,
+              "Y": 16.898502670352578,
+              "Length": 24.342896295860328
+            },
+            "Area": 144.49032744797137
+          },
+          "MaterialKey": "composite:aluminium=0.556|plastic=0.296|titanium=0.148",
+          "Bond": 0,
+          "Contents": 0,
+          "MassKg": 2531,
+          "ThicknessM": 0,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "r5.0:default-design-shuttlebay",
+          "Shape": 0,
+          "BoundsM": {
+            "X": 27.336532578669367,
+            "Y": 10.355418621261277,
+            "Width": 2.453656518409236,
+            "Height": 13.0861680981826,
+            "MaxX": 29.790189097078603,
+            "MaxY": 23.441586719443876,
+            "Center": {
+              "X": 28.563360837873986,
+              "Y": 16.898502670352578,
+              "Length": 33.187723255060845
+            },
+            "Area": 32.108961655104736
+          },
+          "MaterialKey": "composite:aluminium=0.260|plastic=0.277|titanium=0.462",
+          "Bond": 1,
+          "Contents": 0,
+          "MassKg": 1622,
+          "ThicknessM": 0,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "r6.0:default-design-cargo-hold-5t",
+          "Shape": 2,
+          "BoundsM": {
+            "X": -5.877569163119912,
+            "Y": -8.219647608988453,
+            "Width": 24.658942826965358,
+            "Height": 16.439295217976905,
+            "MaxX": 18.781373663845446,
+            "MaxY": 8.219647608988453,
+            "Center": {
+              "X": 6.451902250362767,
+              "Y": 0,
+              "Length": 6.451902250362767
+            },
+            "Area": 405.37564089569753
+          },
+          "MaterialKey": "composite:aluminium=0.079|plastic=0.184|stainless-steel=0.605|titanium=0.132",
+          "Bond": 2,
+          "Contents": 2,
+          "MassKg": 38,
+          "ThicknessM": 0.8219647608988453,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "r6.0:default-design-cargo-hold-5t",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -4.644622021771644,
+            "Y": -7.397682848089608,
+            "Width": 2.465894282696537,
+            "Height": 14.795365696179216,
+            "MaxX": -2.178727739075107,
+            "MaxY": 7.397682848089608,
+            "Center": {
+              "X": -3.4116748804233756,
+              "Y": 0,
+              "Length": 3.4116748804233756
+            },
+            "Area": 36.4838076806128
+          },
+          "MaterialKey": "composite:aluminium=0.583|plastic=0.250|stainless-steel=0.167",
+          "Bond": 2,
+          "Contents": 0,
+          "MassKg": 12,
+          "ThicknessM": 0,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "r7.0:default-design-passenger-hold",
+          "Shape": 2,
+          "BoundsM": {
+            "X": -12.8175578145989,
+            "Y": -2.3133295504929956,
+            "Width": 6.939988651478987,
+            "Height": 4.626659100985991,
+            "MaxX": -5.8775691631199125,
+            "MaxY": 2.3133295504929956,
+            "Center": {
+              "X": -9.347563488859405,
+              "Y": 0,
+              "Length": 9.347563488859405
+            },
+            "Area": 32.10896165510475
+          },
+          "MaterialKey": "composite:aluminium=0.250|stainless-steel=0.750",
+          "Bond": 2,
+          "Contents": 2,
+          "MassKg": 4,
+          "ThicknessM": 0.2775995460591595,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "r7.0:default-design-passenger-hold",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -12.40115849551016,
+            "Y": -2.035730004433836,
+            "Width": 4.719192283005711,
+            "Height": 4.071460008867672,
+            "MaxX": -7.681966212504449,
+            "MaxY": 2.035730004433836,
+            "Center": {
+              "X": -10.041562354007304,
+              "Y": 0,
+              "Length": 10.041562354007304
+            },
+            "Area": 19.21400265441468
+          },
+          "MaterialKey": "composite:aluminium=0.250|plastic=0.750",
+          "Bond": 2,
+          "Contents": 9,
+          "MassKg": 4,
+          "ThicknessM": 0,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "r7.0:default-design-passenger-hold",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -7.681966212504449,
+            "Y": -2.035730004433836,
+            "Width": 1.387997730295797,
+            "Height": 4.071460008867672,
+            "MaxX": -6.293968482208651,
+            "MaxY": 2.035730004433836,
+            "Center": {
+              "X": -6.98796734735655,
+              "Y": 0,
+              "Length": 6.98796734735655
+            },
+            "Area": 5.651177251298435
+          },
+          "MaterialKey": "composite:plastic=0.500|stainless-steel=0.500",
+          "Bond": 2,
+          "Contents": 0,
+          "MassKg": 2,
+          "ThicknessM": 0,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "r8.0:default-design-alcubierre-2k",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -29.527417545835956,
+            "Y": 0.11332954011219629,
+            "Width": 1.0199658610097666,
+            "Height": 0.1699943101682944,
+            "MaxX": -28.50745168482619,
+            "MaxY": 0.2833238502804907,
+            "Center": {
+              "X": -29.017434615331073,
+              "Y": 0.1983266951963435,
+              "Length": 29.018112363367838
+            },
+            "Area": 0.1733883929375657
+          },
+          "MaterialKey": "composite:aluminium=0.416|copper=0.584",
+          "Bond": 2,
+          "Contents": 0,
+          "MassKg": 317,
+          "ThicknessM": 0,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "r8.0:default-design-alcubierre-2k",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -29.527417545835956,
+            "Y": -0.2833238502804907,
+            "Width": 1.0199658610097666,
+            "Height": 0.1699943101682944,
+            "MaxX": -28.50745168482619,
+            "MaxY": -0.11332954011219629,
+            "Center": {
+              "X": -29.017434615331073,
+              "Y": -0.1983266951963435,
+              "Length": 29.018112363367838
+            },
+            "Area": 0.1733883929375657
+          },
+          "MaterialKey": "composite:aluminium=0.415|copper=0.585",
+          "Bond": 2,
+          "Contents": 0,
+          "MassKg": 316,
+          "ThicknessM": 0,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "r8.0:default-design-alcubierre-2k",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -29.584082315892054,
+            "Y": -0.11332954011219627,
+            "Width": 0.6799772406731776,
+            "Height": 0.22665908022439255,
+            "MaxX": -28.904105075218876,
+            "MaxY": 0.11332954011219627,
+            "Center": {
+              "X": -29.244093695555467,
+              "Y": 0,
+              "Length": 29.244093695555467
+            },
+            "Area": 0.15412301594450284
+          },
+          "MaterialKey": "composite:aluminium=0.104|copper=0.074|stainless-steel=0.822",
+          "Bond": 2,
+          "Contents": 0,
+          "MassKg": 760,
+          "ThicknessM": 0,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "r8.0:default-design-alcubierre-2k",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -28.904105075218876,
+            "Y": -0.11332954011219627,
+            "Width": 0.4533181604487851,
+            "Height": 0.22665908022439255,
+            "MaxX": -28.45078691477009,
+            "MaxY": 0.11332954011219627,
+            "Center": {
+              "X": -28.677445994994482,
+              "Y": 0,
+              "Length": 28.677445994994482
+            },
+            "Area": 0.10274867729633523
+          },
+          "MaterialKey": "composite:aluminium=0.260|copper=0.122|stainless-steel=0.618",
+          "Bond": 2,
+          "Contents": 0,
+          "MassKg": 607,
+          "ThicknessM": 0,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "r9.0:default-design-jump-drive-1k",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -27.95078691477009,
+            "Y": -0.2313329550492996,
+            "Width": 0.27759954605915954,
+            "Height": 0.4626659100985992,
+            "MaxX": -27.67318736871093,
+            "MaxY": 0.2313329550492996,
+            "Center": {
+              "X": -27.811987141740513,
+              "Y": 0,
+              "Length": 27.811987141740513
+            },
+            "Area": 0.12843584662041904
+          },
+          "MaterialKey": "composite:copper=0.545|stainless-steel=0.455",
+          "Bond": 2,
+          "Contents": 0,
+          "MassKg": 275,
+          "ThicknessM": 0,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "r9.0:default-design-jump-drive-1k",
+          "Shape": 2,
+          "BoundsM": {
+            "X": -27.673187368710934,
+            "Y": -0.2313329550492996,
+            "Width": 0.41639931908873923,
+            "Height": 0.4626659100985992,
+            "MaxX": -27.256788049622195,
+            "MaxY": 0.2313329550492996,
+            "Center": {
+              "X": -27.464987709166564,
+              "Y": 0,
+              "Length": 27.464987709166564
+            },
+            "Area": 0.19265376993062855
+          },
+          "MaterialKey": "composite:stainless-steel=0.872|tungsten=0.128",
+          "Bond": 2,
+          "Contents": 2,
+          "MassKg": 359,
+          "ThicknessM": 0.03701327280788794,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "r9.0:default-design-jump-drive-1k",
+          "Shape": 1,
+          "BoundsM": {
+            "X": -27.603787482196143,
+            "Y": -0.1619330685345097,
+            "Width": 0.27759954605915954,
+            "Height": 0.3238661370690194,
+            "MaxX": -27.326187936136982,
+            "MaxY": 0.1619330685345097,
+            "Center": {
+              "X": -27.464987709166564,
+              "Y": 0,
+              "Length": 27.464987709166564
+            },
+            "Area": 0.08990509263429333
+          },
+          "MaterialKey": "composite:copper=0.410|stainless-steel=0.169|tungsten=0.421",
+          "Bond": 2,
+          "Contents": 0,
+          "MassKg": 366,
+          "ThicknessM": 0,
+          "RadiusM": 0.13879977302957977
+        },
+        {
+          "SlotId": "armor.0.0",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -30.81562135170519,
+            "Y": -1.6096077058900375,
+            "Width": 0.4822979218932417,
+            "Height": 0.48229792189324283,
+            "MaxX": -30.333323429811948,
+            "MaxY": -1.1273097839967947,
+            "Center": {
+              "X": -30.57447239075857,
+              "Y": -1.3684587449434162,
+              "Length": 30.605081952346904
+            },
+            "Area": 0.23261128546254004
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 9.969302859864591,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.0.1",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -30.334030536593133,
+            "Y": -2.091198521002094,
+            "Width": 0.4822979218932417,
+            "Height": 0.48229792189324283,
+            "MaxX": -29.85173261469989,
+            "MaxY": -1.608900599108851,
+            "Center": {
+              "X": -30.092881575646512,
+              "Y": -1.8500495600554725,
+              "Length": 30.149696597155778
+            },
+            "Area": 0.23261128546254004
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 9.969302859864591,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.0.2",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -29.852439721481076,
+            "Y": -2.57278933611415,
+            "Width": 0.4822979218932417,
+            "Height": 0.4822979218932426,
+            "MaxX": -29.370141799587834,
+            "MaxY": -2.0904914142209075,
+            "Center": {
+              "X": -29.611290760534455,
+              "Y": -2.3316403751675288,
+              "Length": 29.70294745213048
+            },
+            "Area": 0.23261128546253992
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 9.969302859864591,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.0.3",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -29.37084890636902,
+            "Y": -3.054380151226206,
+            "Width": 0.4822979218932417,
+            "Height": 0.48229792189324217,
+            "MaxX": -28.888550984475778,
+            "MaxY": -2.5720822293329637,
+            "Center": {
+              "X": -29.1296999454224,
+              "Y": -2.813231190279585,
+              "Length": 29.265230028829496
+            },
+            "Area": 0.2326112854625397
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 9.969302859864591,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.0.4",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -28.889258091256963,
+            "Y": -3.535970966338262,
+            "Width": 0.48229792189323817,
+            "Height": 0.4822979218932426,
+            "MaxX": -28.406960169363725,
+            "MaxY": -3.0536730444450195,
+            "Center": {
+              "X": -28.648109130310345,
+              "Y": -3.294822005391641,
+              "Length": 28.836955608895057
+            },
+            "Area": 0.2326112854625382
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 9.969302859864591,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.0.5",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -28.40766727614491,
+            "Y": -4.017561781450318,
+            "Width": 0.4822979218932417,
+            "Height": 0.4822979218932426,
+            "MaxX": -27.925369354251668,
+            "MaxY": -3.535263859557076,
+            "Center": {
+              "X": -28.16651831519829,
+              "Y": -3.776412820503697,
+              "Length": 28.41855112054915
+            },
+            "Area": 0.23261128546253992
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 9.969302859864591,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.0.6",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -27.926076461032853,
+            "Y": -4.499152596562375,
+            "Width": 0.4822979218932417,
+            "Height": 0.4822979218932435,
+            "MaxX": -27.44377853913961,
+            "MaxY": -4.016854674669132,
+            "Center": {
+              "X": -27.684927500086232,
+              "Y": -4.258003635615753,
+              "Length": 28.010458861752834
+            },
+            "Area": 0.23261128546254034
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 9.969302859864591,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.0.7",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -27.444485645920796,
+            "Y": -4.980743411674431,
+            "Width": 0.4822979218932417,
+            "Height": 0.4822979218932426,
+            "MaxX": -26.962187724027554,
+            "MaxY": -4.498445489781188,
+            "Center": {
+              "X": -27.203336684974175,
+              "Y": -4.739594450727809,
+              "Length": 27.61313604705977
+            },
+            "Area": 0.23261128546253992
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 9.969302859864591,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.1",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -26.96289483080874,
+            "Y": -4.980743411674431,
+            "Width": 14.14633701620984,
+            "Height": 0.001000000000000334,
+            "MaxX": -12.8165578145989,
+            "MaxY": -4.979743411674431,
+            "Center": {
+              "X": -19.88972632270382,
+              "Y": -4.980243411674431,
+              "Length": 20.50375667119525
+            },
+            "Area": 0.014146337016214565
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 207.069243441623,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.2.0",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -12.817264921380087,
+            "Y": -4.980743411674431,
+            "Width": 0.3379676635518081,
+            "Height": 0.3379676635518072,
+            "MaxX": -12.479297257828279,
+            "MaxY": -4.642775748122624,
+            "Center": {
+              "X": -12.648281089604183,
+              "Y": -4.811759579898528,
+              "Length": 13.532628893765764
+            },
+            "Area": 0.11422214160666784
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 6.981554729922637,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.2.1",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -12.480004364609465,
+            "Y": -4.6434828549038105,
+            "Width": 0.3379676635518063,
+            "Height": 0.3379676635518081,
+            "MaxX": -12.142036701057659,
+            "MaxY": -4.3055151913520024,
+            "Center": {
+              "X": -12.311020532833563,
+              "Y": -4.4744990231279065,
+              "Length": 13.098945303642664
+            },
+            "Area": 0.11422214160666753
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 6.981554729922637,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.2.2",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -12.142743807838846,
+            "Y": -4.306222298133189,
+            "Width": 0.3379676635518081,
+            "Height": 0.3379676635518072,
+            "MaxX": -11.804776144287038,
+            "MaxY": -3.968254634581382,
+            "Center": {
+              "X": -11.973759976062942,
+              "Y": -4.137238466357285,
+              "Length": 12.668372827315794
+            },
+            "Area": 0.11422214160666784
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 6.981554729922637,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.2.3",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -11.805483251068225,
+            "Y": -3.9689617413625684,
+            "Width": 0.3379676635518081,
+            "Height": 0.3379676635518072,
+            "MaxX": -11.467515587516417,
+            "MaxY": -3.6309940778107612,
+            "Center": {
+              "X": -11.63649941929232,
+              "Y": -3.799977909586665,
+              "Length": 12.241239759458074
+            },
+            "Area": 0.11422214160666784
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 6.981554729922637,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.3.0",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -11.467515587516417,
+            "Y": -4.2678194876415105,
+            "Width": 0.6368254098307506,
+            "Height": 0.6368254098307493,
+            "MaxX": -10.830690177685666,
+            "MaxY": -3.6309940778107612,
+            "Center": {
+              "X": -11.149102882601042,
+              "Y": -3.949406782726136,
+              "Length": 11.827946103287166
+            },
+            "Area": 0.40554660260610265
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 13.168141540092801,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.3.1",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -10.831397284466853,
+            "Y": -4.9039377906910735,
+            "Width": 0.6368254098307489,
+            "Height": 0.6368254098307498,
+            "MaxX": -10.194571874636104,
+            "MaxY": -4.267112380860324,
+            "Center": {
+              "X": -10.512984579551478,
+              "Y": -4.585525085775698,
+              "Length": 11.469519827881435
+            },
+            "Area": 0.4055466026061018
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 13.168141540092801,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.3.2",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -10.19527898141729,
+            "Y": -5.5400560937406365,
+            "Width": 0.6368254098307506,
+            "Height": 0.6368254098307498,
+            "MaxX": -9.55845357158654,
+            "MaxY": -4.903230683909887,
+            "Center": {
+              "X": -9.876866276501914,
+              "Y": -5.221643388825262,
+              "Length": 11.17219974418482
+            },
+            "Area": 0.405546602606103
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 13.168141540092801,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.3.3",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -9.559160678367727,
+            "Y": -6.1761743967902,
+            "Width": 0.6368254098307489,
+            "Height": 0.6368254098307506,
+            "MaxX": -8.922335268536978,
+            "MaxY": -5.53934898695945,
+            "Center": {
+              "X": -9.240747973452352,
+              "Y": -5.857761691874825,
+              "Length": 10.940968656735105
+            },
+            "Area": 0.40554660260610237
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 13.168141540092801,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.3.4",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -8.923042375318165,
+            "Y": -6.812292699839762,
+            "Width": 0.6368254098307506,
+            "Height": 0.6368254098307489,
+            "MaxX": -8.286216965487414,
+            "MaxY": -6.1754672900090135,
+            "Center": {
+              "X": -8.60462967040279,
+              "Y": -6.493879994924388,
+              "Length": 10.780080201615162
+            },
+            "Area": 0.40554660260610237
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 13.168141540092801,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.3.5",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -8.2869240722686,
+            "Y": -7.448411002889326,
+            "Width": 0.6368254098307506,
+            "Height": 0.6368254098307506,
+            "MaxX": -7.65009866243785,
+            "MaxY": -6.811585593058576,
+            "Center": {
+              "X": -7.9685113673532255,
+              "Y": -7.129998297973951,
+              "Length": 10.692710093364965
+            },
+            "Area": 0.40554660260610353
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 13.168141540092801,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.3.6",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -7.650805769219037,
+            "Y": -8.08452930593889,
+            "Width": 0.6368254098307498,
+            "Height": 0.6368254098307506,
+            "MaxX": -7.013980359388287,
+            "MaxY": -7.447703896108139,
+            "Center": {
+              "X": -7.3323930643036626,
+              "Y": -7.766116601023515,
+              "Length": 10.680662671863645
+            },
+            "Area": 0.405546602606103
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 13.168141540092801,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.3.7",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -7.014687466169474,
+            "Y": -8.720647608988452,
+            "Width": 0.6368254098307498,
+            "Height": 0.6368254098307489,
+            "MaxX": -6.377862056338724,
+            "MaxY": -8.083822199157703,
+            "Center": {
+              "X": -6.696274761254099,
+              "Y": -8.402234904073078,
+              "Length": 10.744191317238936
+            },
+            "Area": 0.4055466026061018
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 13.168141540092801,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.4",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -6.378569163119911,
+            "Y": -8.720647608988452,
+            "Width": 25.66094282696536,
+            "Height": 0.0009999999999994458,
+            "MaxX": 19.282373663845448,
+            "MaxY": -8.719647608988453,
+            "Center": {
+              "X": 6.451902250362769,
+              "Y": -8.720147608988452,
+              "Length": 10.847488970761075
+            },
+            "Area": 0.02566094282695114
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 375.61610550418686,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.5.0",
+          "Shape": 0,
+          "BoundsM": {
+            "X": 19.281666557064263,
+            "Y": -8.720647608988452,
+            "Width": 0.366422365043384,
+            "Height": 0.36642236504338754,
+            "MaxX": 19.648088922107647,
+            "MaxY": -8.354225243945065,
+            "Center": {
+              "X": 19.464877739585955,
+              "Y": -8.537436426466758,
+              "Length": 21.25486499964162
+            },
+            "Area": 0.13426534960398825
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 7.570589088666783,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.5.1",
+          "Shape": 0,
+          "BoundsM": {
+            "X": 19.64738181532646,
+            "Y": -8.354932350726251,
+            "Width": 0.36642236504338754,
+            "Height": 0.36642236504338754,
+            "MaxX": 20.01380418036985,
+            "MaxY": -7.988509985682864,
+            "Center": {
+              "X": 19.830592997848157,
+              "Y": -8.171721168204558,
+              "Length": 21.448297030234983
+            },
+            "Area": 0.13426534960398956
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 7.570589088666783,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.5.2",
+          "Shape": 0,
+          "BoundsM": {
+            "X": 20.013097073588664,
+            "Y": -7.989217092464051,
+            "Width": 0.36642236504338754,
+            "Height": 0.36642236504338754,
+            "MaxX": 20.37951943863205,
+            "MaxY": -7.622794727420663,
+            "Center": {
+              "X": 20.196308256110356,
+              "Y": -7.806005909942357,
+              "Length": 21.652357734017937
+            },
+            "Area": 0.13426534960398956
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 7.570589088666783,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.5.3",
+          "Shape": 0,
+          "BoundsM": {
+            "X": 20.378812331850867,
+            "Y": -7.62350183420185,
+            "Width": 0.366422365043384,
+            "Height": 0.36642236504338754,
+            "MaxX": 20.74523469689425,
+            "MaxY": -7.257079469158462,
+            "Center": {
+              "X": 20.56202351437256,
+              "Y": -7.440290651680156,
+              "Length": 21.866749552393223
+            },
+            "Area": 0.13426534960398825
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 7.570589088666783,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.5.4",
+          "Shape": 0,
+          "BoundsM": {
+            "X": 20.744527590113066,
+            "Y": -7.257786575939649,
+            "Width": 0.366422365043384,
+            "Height": 0.36642236504338754,
+            "MaxX": 21.11094995515645,
+            "MaxY": -6.891364210896262,
+            "Center": {
+              "X": 20.927738772634758,
+              "Y": -7.074575393417955,
+              "Length": 22.09117170122026
+            },
+            "Area": 0.13426534960398825
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 7.570589088666783,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.5.5",
+          "Shape": 0,
+          "BoundsM": {
+            "X": 21.110242848375265,
+            "Y": -6.892071317677448,
+            "Width": 0.36642236504338754,
+            "Height": 0.36642236504338754,
+            "MaxX": 21.476665213418652,
+            "MaxY": -6.525648952634061,
+            "Center": {
+              "X": 21.29345403089696,
+              "Y": -6.708860135155755,
+              "Length": 22.3253216971
+            },
+            "Area": 0.13426534960398956
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 7.570589088666783,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.5.6",
+          "Shape": 0,
+          "BoundsM": {
+            "X": 21.475958106637467,
+            "Y": -6.526356059415248,
+            "Width": 0.36642236504338754,
+            "Height": 0.36642236504338754,
+            "MaxX": 21.842380471680855,
+            "MaxY": -6.15993369437186,
+            "Center": {
+              "X": 21.65916928915916,
+              "Y": -6.343144876893554,
+              "Length": 22.568896765808386
+            },
+            "Area": 0.13426534960398956
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 7.570589088666783,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.5.7",
+          "Shape": 0,
+          "BoundsM": {
+            "X": 21.84167336489967,
+            "Y": -6.160640801153047,
+            "Width": 0.366422365043384,
+            "Height": 0.36642236504338754,
+            "MaxX": 22.208095729943054,
+            "MaxY": -5.794218436109659,
+            "Center": {
+              "X": 22.02488454742136,
+              "Y": -5.977429618631353,
+              "Length": 22.821595127705944
+            },
+            "Area": 0.13426534960398825
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 7.570589088666783,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.6",
+          "Shape": 0,
+          "BoundsM": {
+            "X": 22.208095729943054,
+            "Y": -5.891144818695934,
+            "Width": 0.09692638258627895,
+            "Height": 0.0969263825862745,
+            "MaxX": 22.305022112529333,
+            "MaxY": -5.794218436109659,
+            "Center": {
+              "X": 22.25655892123619,
+              "Y": -5.842681627402797,
+              "Length": 23.010678903797004
+            },
+            "Area": 0.009394723641261288
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 1.9918135299872703,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.7",
+          "Shape": 0,
+          "BoundsM": {
+            "X": 22.304315005748148,
+            "Y": -5.891144818695934,
+            "Width": 2.7369971628697485,
+            "Height": 0.001000000000000334,
+            "MaxX": 25.041312168617896,
+            "MaxY": -5.8901448186959335,
+            "Center": {
+              "X": 23.672813587183022,
+              "Y": -5.890644818695934,
+              "Length": 24.394708432640602
+            },
+            "Area": 0.0027369971628706624
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 40.063228464576305,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.8.0",
+          "Shape": 0,
+          "BoundsM": {
+            "X": 25.04060506183671,
+            "Y": -5.891144818695934,
+            "Width": 0.5451561558866409,
+            "Height": 0.5451561558866436,
+            "MaxX": 25.585761217723352,
+            "MaxY": -5.34598866280929,
+            "Center": {
+              "X": 25.31318313978003,
+              "Y": -5.6185667407526125,
+              "Length": 25.929240885308143
+            },
+            "Area": 0.29719523430110095
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 11.27051698657222,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.8.1",
+          "Shape": 0,
+          "BoundsM": {
+            "X": 25.585054110942167,
+            "Y": -5.346695769590477,
+            "Width": 0.5451561558866445,
+            "Height": 0.5451561558866445,
+            "MaxX": 26.13021026682881,
+            "MaxY": -4.801539613703833,
+            "Center": {
+              "X": 25.85763218888549,
+              "Y": -5.074117691647155,
+              "Length": 26.350783911761972
+            },
+            "Area": 0.2971952343011034
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 11.27051698657222,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.8.2",
+          "Shape": 0,
+          "BoundsM": {
+            "X": 26.129503160047626,
+            "Y": -4.802246720485019,
+            "Width": 0.5451561558866409,
+            "Height": 0.5451561558866445,
+            "MaxX": 26.674659315934267,
+            "MaxY": -4.257090564598375,
+            "Center": {
+              "X": 26.40208123799095,
+              "Y": -4.529668642541697,
+              "Length": 26.787829171261695
+            },
+            "Area": 0.29719523430110145
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 11.27051698657222,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.8.3",
+          "Shape": 0,
+          "BoundsM": {
+            "X": 26.673952209153082,
+            "Y": -4.257797671379562,
+            "Width": 0.5451561558866409,
+            "Height": 0.5451561558866431,
+            "MaxX": 27.219108365039723,
+            "MaxY": -3.7126415154929187,
+            "Center": {
+              "X": 26.9465302870964,
+              "Y": -3.9852195934362404,
+              "Length": 27.23963049898643
+            },
+            "Area": 0.29719523430110073
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 11.27051698657222,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.8.4",
+          "Shape": 0,
+          "BoundsM": {
+            "X": 27.218401258258538,
+            "Y": -3.713348622274105,
+            "Width": 0.5451561558866445,
+            "Height": 0.5451561558866436,
+            "MaxX": 27.763557414145183,
+            "MaxY": -3.1681924663874614,
+            "Center": {
+              "X": 27.49097933620186,
+              "Y": -3.440770544330783,
+              "Length": 27.70546600947568
+            },
+            "Area": 0.2971952343011029
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 11.27051698657222,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.8.5",
+          "Shape": 0,
+          "BoundsM": {
+            "X": 27.762850307363998,
+            "Y": -3.168899573168648,
+            "Width": 0.5451561558866409,
+            "Height": 0.5451561558866436,
+            "MaxX": 28.30800646325064,
+            "MaxY": -2.623743417282004,
+            "Center": {
+              "X": 28.03542838530732,
+              "Y": -2.896321495225326,
+              "Length": 28.184639840725296
+            },
+            "Area": 0.29719523430110095
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 11.27051698657222,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.8.6",
+          "Shape": 0,
+          "BoundsM": {
+            "X": 28.307299356469453,
+            "Y": -2.6244505240631906,
+            "Width": 0.5451561558866445,
+            "Height": 0.5451561558866436,
+            "MaxX": 28.852455512356098,
+            "MaxY": -2.079294368176547,
+            "Center": {
+              "X": 28.579877434412776,
+              "Y": -2.351872446119869,
+              "Length": 28.676483364751586
+            },
+            "Area": 0.2971952343011029
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 11.27051698657222,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.8.7",
+          "Shape": 0,
+          "BoundsM": {
+            "X": 28.851748405574913,
+            "Y": -2.0800014749577334,
+            "Width": 0.5451561558866409,
+            "Height": 0.5451561558866438,
+            "MaxX": 29.396904561461554,
+            "MaxY": -1.5348453190710896,
+            "Center": {
+              "X": 29.12432648351823,
+              "Y": -1.8074233970144116,
+              "Length": 29.180355934337687
+            },
+            "Area": 0.29719523430110106
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 11.27051698657222,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.9",
+          "Shape": 0,
+          "BoundsM": {
+            "X": 29.396904561461554,
+            "Y": -1.5355524258522761,
+            "Width": 0.3932845356170489,
+            "Height": 0.001000000000005219,
+            "MaxX": 29.790189097078603,
+            "MaxY": -1.534552425852271,
+            "Center": {
+              "X": 29.59354682927008,
+              "Y": -1.5350524258522735,
+              "Length": 29.633332581508885
+            },
+            "Area": 0.0003932845356191014
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 5.756764535879226,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.10",
+          "Shape": 0,
+          "BoundsM": {
+            "X": 29.789481990297418,
+            "Y": -1.5355524258522708,
+            "Width": 0.29560032559463423,
+            "Height": 0.2956003255946358,
+            "MaxX": 30.085082315892052,
+            "MaxY": -1.239952100257635,
+            "Center": {
+              "X": 29.937282153094735,
+              "Y": -1.3877522630549528,
+              "Length": 29.96942974194902
+            },
+            "Area": 0.08737955249165423
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 6.1045180211494365,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.11",
+          "Shape": 0,
+          "BoundsM": {
+            "X": 30.08408231589205,
+            "Y": -1.2406592070388216,
+            "Width": 0.0010000000000012221,
+            "Height": 17.84426865857795,
+            "MaxX": 30.085082315892052,
+            "MaxY": 16.60360945153913,
+            "Center": {
+              "X": 30.08458231589205,
+              "Y": 7.681475122250153,
+              "Length": 31.04975286818613
+            },
+            "Area": 0.017844268658599758
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 261.1983021941877,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.12",
+          "Shape": 0,
+          "BoundsM": {
+            "X": 29.789481990297414,
+            "Y": 16.602902344757943,
+            "Width": 0.2956003255946378,
+            "Height": 0.29560032559463423,
+            "MaxX": 30.085082315892052,
+            "MaxY": 16.898502670352578,
+            "Center": {
+              "X": 29.937282153094735,
+              "Y": 16.75070250755526,
+              "Length": 34.30491068652741
+            },
+            "Area": 0.08737955249165481
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 6.104518021149473,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.13",
+          "Shape": 0,
+          "BoundsM": {
+            "X": 5.253623912986228,
+            "Y": 16.897502670352576,
+            "Width": 24.53656518409237,
+            "Height": 0.0010000000000012221,
+            "MaxX": 29.7901890970786,
+            "MaxY": 16.898502670352578,
+            "Center": {
+              "X": 17.521906505032412,
+              "Y": 16.898002670352575,
+              "Length": 24.342549205420948
+            },
+            "Area": 0.02453656518412236
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 359.15785008544503,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.14.0",
+          "Shape": 0,
+          "BoundsM": {
+            "X": 4.231392030315712,
+            "Y": 15.875563680900875,
+            "Width": 1.0229389894517027,
+            "Height": 1.0229389894517027,
+            "MaxX": 5.254331019767415,
+            "MaxY": 16.898502670352578,
+            "Center": {
+              "X": 4.7428615250415636,
+              "Y": 16.387033175626726,
+              "Length": 17.059589436584062
+            },
+            "Area": 1.0464041761404708
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 21.16099167917211,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.14.1",
+          "Shape": 0,
+          "BoundsM": {
+            "X": 3.2091601476451967,
+            "Y": 14.853331798230359,
+            "Width": 1.0229389894517023,
+            "Height": 1.0229389894517027,
+            "MaxX": 4.232099137096899,
+            "MaxY": 15.876270787682062,
+            "Center": {
+              "X": 3.7206296423710477,
+              "Y": 15.36480129295621,
+              "Length": 15.808864719128914
+            },
+            "Area": 1.0464041761404703
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 21.16099167917211,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.14.2",
+          "Shape": 0,
+          "BoundsM": {
+            "X": 2.1869282649746813,
+            "Y": 13.831099915559845,
+            "Width": 1.0229389894517018,
+            "Height": 1.022938989451701,
+            "MaxX": 3.209867254426383,
+            "MaxY": 14.854038905011546,
+            "Center": {
+              "X": 2.698397759700532,
+              "Y": 14.342569410285694,
+              "Length": 14.594199113292232
+            },
+            "Area": 1.046404176140468
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 21.16099167917211,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.14.3",
+          "Shape": 0,
+          "BoundsM": {
+            "X": 1.1646963823041654,
+            "Y": 12.808868032889327,
+            "Width": 1.0229389894517023,
+            "Height": 1.0229389894517045,
+            "MaxX": 2.1876353717558676,
+            "MaxY": 13.831807022341032,
+            "Center": {
+              "X": 1.6761658770300165,
+              "Y": 13.32033752761518,
+              "Length": 13.425383566100193
+            },
+            "Area": 1.046404176140472
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 21.16099167917211,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.14.4",
+          "Shape": 0,
+          "BoundsM": {
+            "X": 0.1424644996336495,
+            "Y": 11.786636150218813,
+            "Width": 1.0229389894517025,
+            "Height": 1.022938989451701,
+            "MaxX": 1.165403489085352,
+            "MaxY": 12.809575139670514,
+            "Center": {
+              "X": 0.6539339943595007,
+              "Y": 12.298105644944663,
+              "Length": 12.3154793704183
+            },
+            "Area": 1.0464041761404688
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 21.16099167917211,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.14.5",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -0.8797673830368655,
+            "Y": 10.764404267548297,
+            "Width": 1.0229389894517016,
+            "Height": 1.0229389894517027,
+            "MaxX": 0.14317160641483606,
+            "MaxY": 11.787343257,
+            "Center": {
+              "X": -0.36829788831101473,
+              "Y": 11.275873762274149,
+              "Length": 11.281886918298593
+            },
+            "Area": 1.0464041761404697
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 21.16099167917211,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.14.6",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -1.9019992657073814,
+            "Y": 9.742172384877781,
+            "Width": 1.0229389894517025,
+            "Height": 1.0229389894517027,
+            "MaxX": -0.879060276255679,
+            "MaxY": 10.765111374329484,
+            "Center": {
+              "X": -1.39052977098153,
+              "Y": 10.253641879603633,
+              "Length": 10.347499448617887
+            },
+            "Area": 1.0464041761404705
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 21.16099167917211,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.14.7",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -2.9242311483778973,
+            "Y": 8.719940502207265,
+            "Width": 1.0229389894517025,
+            "Height": 1.0229389894517027,
+            "MaxX": -1.9012921589261949,
+            "MaxY": 9.742879491658968,
+            "Center": {
+              "X": -2.412761653652046,
+              "Y": 9.231409996933117,
+              "Length": 9.541506659265634
+            },
+            "Area": 1.0464041761404705
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 21.16099167917211,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.15",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -6.378569163119911,
+            "Y": 8.719647608988453,
+            "Width": 3.4543380147420137,
+            "Height": 0.0009999999999994458,
+            "MaxX": -2.9242311483778973,
+            "MaxY": 8.720647608988452,
+            "Center": {
+              "X": -4.651400155748904,
+              "Y": 8.720147608988452,
+              "Length": 9.883142098110698
+            },
+            "Area": 0.0034543380147400993
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 50.56341853616536,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.16.0",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -7.014687466169474,
+            "Y": 8.083822199157702,
+            "Width": 0.6368254098307498,
+            "Height": 0.6368254098307506,
+            "MaxX": -6.377862056338724,
+            "MaxY": 8.720647608988452,
+            "Center": {
+              "X": -6.696274761254099,
+              "Y": 8.402234904073076,
+              "Length": 10.744191317238935
+            },
+            "Area": 0.405546602606103
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 13.168141540092801,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.16.1",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -7.650805769219037,
+            "Y": 7.447703896108139,
+            "Width": 0.6368254098307498,
+            "Height": 0.6368254098307489,
+            "MaxX": -7.013980359388287,
+            "MaxY": 8.084529305938888,
+            "Center": {
+              "X": -7.3323930643036626,
+              "Y": 7.766116601023514,
+              "Length": 10.680662671863645
+            },
+            "Area": 0.4055466026061018
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 13.168141540092801,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.16.2",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -8.2869240722686,
+            "Y": 6.811585593058576,
+            "Width": 0.6368254098307506,
+            "Height": 0.6368254098307506,
+            "MaxX": -7.65009866243785,
+            "MaxY": 7.448411002889326,
+            "Center": {
+              "X": -7.9685113673532255,
+              "Y": 7.129998297973951,
+              "Length": 10.692710093364965
+            },
+            "Area": 0.40554660260610353
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 13.168141540092801,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.16.3",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -8.923042375318165,
+            "Y": 6.1754672900090135,
+            "Width": 0.6368254098307506,
+            "Height": 0.6368254098307489,
+            "MaxX": -8.286216965487414,
+            "MaxY": 6.812292699839762,
+            "Center": {
+              "X": -8.60462967040279,
+              "Y": 6.493879994924388,
+              "Length": 10.780080201615162
+            },
+            "Area": 0.40554660260610237
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 13.168141540092801,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.16.4",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -9.559160678367727,
+            "Y": 5.53934898695945,
+            "Width": 0.6368254098307489,
+            "Height": 0.6368254098307506,
+            "MaxX": -8.922335268536978,
+            "MaxY": 6.1761743967902,
+            "Center": {
+              "X": -9.240747973452352,
+              "Y": 5.857761691874825,
+              "Length": 10.940968656735105
+            },
+            "Area": 0.40554660260610237
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 13.168141540092801,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.16.5",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -10.19527898141729,
+            "Y": 4.903230683909887,
+            "Width": 0.6368254098307506,
+            "Height": 0.6368254098307498,
+            "MaxX": -9.55845357158654,
+            "MaxY": 5.5400560937406365,
+            "Center": {
+              "X": -9.876866276501914,
+              "Y": 5.221643388825262,
+              "Length": 11.17219974418482
+            },
+            "Area": 0.405546602606103
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 13.168141540092801,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.16.6",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -10.831397284466853,
+            "Y": 4.267112380860324,
+            "Width": 0.6368254098307489,
+            "Height": 0.6368254098307498,
+            "MaxX": -10.194571874636104,
+            "MaxY": 4.9039377906910735,
+            "Center": {
+              "X": -10.512984579551478,
+              "Y": 4.585525085775698,
+              "Length": 11.469519827881435
+            },
+            "Area": 0.4055466026061018
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 13.168141540092801,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.16.7",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -11.467515587516417,
+            "Y": 3.6309940778107612,
+            "Width": 0.6368254098307506,
+            "Height": 0.6368254098307493,
+            "MaxX": -10.830690177685666,
+            "MaxY": 4.2678194876415105,
+            "Center": {
+              "X": -11.149102882601042,
+              "Y": 3.949406782726136,
+              "Length": 11.827946103287166
+            },
+            "Area": 0.40554660260610265
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 13.168141540092801,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.17.0",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -11.805483251068225,
+            "Y": 3.6309940778107612,
+            "Width": 0.3379676635518081,
+            "Height": 0.3379676635518072,
+            "MaxX": -11.467515587516417,
+            "MaxY": 3.9689617413625684,
+            "Center": {
+              "X": -11.63649941929232,
+              "Y": 3.799977909586665,
+              "Length": 12.241239759458074
+            },
+            "Area": 0.11422214160666784
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 6.981554729922637,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.17.1",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -12.142743807838846,
+            "Y": 3.968254634581382,
+            "Width": 0.3379676635518081,
+            "Height": 0.3379676635518072,
+            "MaxX": -11.804776144287038,
+            "MaxY": 4.306222298133189,
+            "Center": {
+              "X": -11.973759976062942,
+              "Y": 4.137238466357285,
+              "Length": 12.668372827315794
+            },
+            "Area": 0.11422214160666784
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 6.981554729922637,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.17.2",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -12.480004364609465,
+            "Y": 4.3055151913520024,
+            "Width": 0.3379676635518063,
+            "Height": 0.3379676635518081,
+            "MaxX": -12.142036701057659,
+            "MaxY": 4.6434828549038105,
+            "Center": {
+              "X": -12.311020532833563,
+              "Y": 4.4744990231279065,
+              "Length": 13.098945303642664
+            },
+            "Area": 0.11422214160666753
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 6.981554729922637,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.17.3",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -12.817264921380087,
+            "Y": 4.642775748122624,
+            "Width": 0.3379676635518081,
+            "Height": 0.3379676635518072,
+            "MaxX": -12.479297257828279,
+            "MaxY": 4.980743411674431,
+            "Center": {
+              "X": -12.648281089604183,
+              "Y": 4.811759579898528,
+              "Length": 13.532628893765764
+            },
+            "Area": 0.11422214160666784
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 6.981554729922637,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.18",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -26.96289483080874,
+            "Y": 4.979743411674431,
+            "Width": 14.14633701620984,
+            "Height": 0.001000000000000334,
+            "MaxX": -12.8165578145989,
+            "MaxY": 4.980743411674431,
+            "Center": {
+              "X": -19.88972632270382,
+              "Y": 4.980243411674431,
+              "Length": 20.50375667119525
+            },
+            "Area": 0.014146337016214565
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 207.069243441623,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.19.0",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -27.444485645920796,
+            "Y": 4.498445489781188,
+            "Width": 0.4822979218932417,
+            "Height": 0.4822979218932426,
+            "MaxX": -26.962187724027554,
+            "MaxY": 4.980743411674431,
+            "Center": {
+              "X": -27.203336684974175,
+              "Y": 4.739594450727809,
+              "Length": 27.61313604705977
+            },
+            "Area": 0.23261128546253992
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 9.969302859864591,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.19.1",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -27.926076461032853,
+            "Y": 4.016854674669132,
+            "Width": 0.4822979218932417,
+            "Height": 0.4822979218932435,
+            "MaxX": -27.44377853913961,
+            "MaxY": 4.499152596562375,
+            "Center": {
+              "X": -27.684927500086232,
+              "Y": 4.258003635615753,
+              "Length": 28.010458861752834
+            },
+            "Area": 0.23261128546254034
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 9.969302859864591,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.19.2",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -28.40766727614491,
+            "Y": 3.5352638595570762,
+            "Width": 0.4822979218932417,
+            "Height": 0.48229792189324217,
+            "MaxX": -27.925369354251668,
+            "MaxY": 4.017561781450318,
+            "Center": {
+              "X": -28.16651831519829,
+              "Y": 3.7764128205036975,
+              "Length": 28.41855112054915
+            },
+            "Area": 0.2326112854625397
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 9.969302859864591,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.19.3",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -28.889258091256963,
+            "Y": 3.0536730444450195,
+            "Width": 0.48229792189323817,
+            "Height": 0.48229792189324305,
+            "MaxX": -28.406960169363725,
+            "MaxY": 3.5359709663382626,
+            "Center": {
+              "X": -28.648109130310345,
+              "Y": 3.294822005391641,
+              "Length": 28.836955608895057
+            },
+            "Area": 0.23261128546253843
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 9.969302859864591,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.19.4",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -29.37084890636902,
+            "Y": 2.5720822293329637,
+            "Width": 0.4822979218932417,
+            "Height": 0.48229792189324217,
+            "MaxX": -28.888550984475778,
+            "MaxY": 3.054380151226206,
+            "Center": {
+              "X": -29.1296999454224,
+              "Y": 2.813231190279585,
+              "Length": 29.265230028829496
+            },
+            "Area": 0.2326112854625397
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 9.969302859864591,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.19.5",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -29.852439721481076,
+            "Y": 2.0904914142209075,
+            "Width": 0.4822979218932417,
+            "Height": 0.4822979218932426,
+            "MaxX": -29.370141799587834,
+            "MaxY": 2.57278933611415,
+            "Center": {
+              "X": -29.611290760534455,
+              "Y": 2.3316403751675288,
+              "Length": 29.70294745213048
+            },
+            "Area": 0.23261128546253992
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 9.969302859864591,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.19.6",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -30.334030536593133,
+            "Y": 1.608900599108851,
+            "Width": 0.4822979218932417,
+            "Height": 0.48229792189324283,
+            "MaxX": -29.85173261469989,
+            "MaxY": 2.091198521002094,
+            "Center": {
+              "X": -30.092881575646512,
+              "Y": 1.8500495600554725,
+              "Length": 30.149696597155778
+            },
+            "Area": 0.23261128546254004
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 9.969302859864591,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.19.7",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -30.81562135170519,
+            "Y": 1.1273097839967947,
+            "Width": 0.4822979218932417,
+            "Height": 0.48229792189324283,
+            "MaxX": -30.333323429811948,
+            "MaxY": 1.6096077058900375,
+            "Center": {
+              "X": -30.57447239075857,
+              "Y": 1.3684587449434162,
+              "Length": 30.605081952346904
+            },
+            "Area": 0.23261128546254004
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 9.969302859864591,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        },
+        {
+          "SlotId": "armor.20",
+          "Shape": 0,
+          "BoundsM": {
+            "X": -30.81562135170519,
+            "Y": -1.1280168907779813,
+            "Width": 0.0010000000000012221,
+            "Height": 2.2560337815559626,
+            "MaxX": -30.81462135170519,
+            "MaxY": 1.1280168907779813,
+            "Center": {
+              "X": -30.815121351705187,
+              "Y": 0,
+              "Length": 30.815121351705187
+            },
+            "Area": 0.00225603378155872
+          },
+          "MaterialKey": "armor:plastic",
+          "Bond": 2,
+          "Contents": 1,
+          "MassKg": 33.02305097003122,
+          "ThicknessM": 0.001,
+          "RadiusM": 0
+        }
+      ]
+    }
+  ],
+  "CellHintM": 1.5571976614214458,
+  "Geometry3D": {
+    "Plates": [
+      {
+        "VerticesM": [
+          {
+            "X": -30.81562135170519,
+            "Y": -1.1280168907779813,
+            "Z": -6.228790645685783,
+            "Length": 31.459065057711612
+          },
+          {
+            "X": -26.96289483080874,
+            "Y": -4.980743411674431,
+            "Z": -6.228790645685783,
+            "Length": 28.11766945352999
+          },
+          {
+            "X": -26.96289483080874,
+            "Y": -4.980743411674431,
+            "Z": 6.228790645685783,
+            "Length": 28.11766945352999
+          },
+          {
+            "X": -30.81562135170519,
+            "Y": -1.1280168907779813,
+            "Z": 6.228790645685783,
+            "Length": 31.459065057711612
+          }
+        ],
+        "ThicknessM": 0.001,
+        "MaterialKey": "armor:plastic"
+      },
+      {
+        "VerticesM": [
+          {
+            "X": -26.96289483080874,
+            "Y": -4.980743411674431,
+            "Z": -6.228790645685783,
+            "Length": 28.11766945352999
+          },
+          {
+            "X": -12.8165578145989,
+            "Y": -4.980743411674431,
+            "Z": -6.228790645685783,
+            "Length": 15.095356638903139
+          },
+          {
+            "X": -12.8165578145989,
+            "Y": -4.980743411674431,
+            "Z": 6.228790645685783,
+            "Length": 15.095356638903139
+          },
+          {
+            "X": -26.96289483080874,
+            "Y": -4.980743411674431,
+            "Z": 6.228790645685783,
+            "Length": 28.11766945352999
+          }
+        ],
+        "ThicknessM": 0.001,
+        "MaterialKey": "armor:plastic"
+      },
+      {
+        "VerticesM": [
+          {
+            "X": -12.8165578145989,
+            "Y": -4.980743411674431,
+            "Z": -6.228790645685783,
+            "Length": 15.095356638903139
+          },
+          {
+            "X": -11.467515587516417,
+            "Y": -3.6317011845919476,
+            "Z": -6.228790645685783,
+            "Length": 13.545884989615159
+          },
+          {
+            "X": -11.467515587516417,
+            "Y": -3.6317011845919476,
+            "Z": 6.228790645685783,
+            "Length": 13.545884989615159
+          },
+          {
+            "X": -12.8165578145989,
+            "Y": -4.980743411674431,
+            "Z": 6.228790645685783,
+            "Length": 15.095356638903139
+          }
+        ],
+        "ThicknessM": 0.001,
+        "MaterialKey": "armor:plastic"
+      },
+      {
+        "VerticesM": [
+          {
+            "X": -11.467515587516417,
+            "Y": -3.6317011845919476,
+            "Z": -6.228790645685783,
+            "Length": 13.545884989615159
+          },
+          {
+            "X": -6.378569163119911,
+            "Y": -8.720647608988452,
+            "Z": -6.228790645685783,
+            "Length": 12.471313972338399
+          },
+          {
+            "X": -6.378569163119911,
+            "Y": -8.720647608988452,
+            "Z": 6.228790645685783,
+            "Length": 12.471313972338399
+          },
+          {
+            "X": -11.467515587516417,
+            "Y": -3.6317011845919476,
+            "Z": 6.228790645685783,
+            "Length": 13.545884989615159
+          }
+        ],
+        "ThicknessM": 0.001,
+        "MaterialKey": "armor:plastic"
+      },
+      {
+        "VerticesM": [
+          {
+            "X": -6.378569163119911,
+            "Y": -8.720647608988452,
+            "Z": -6.228790645685783,
+            "Length": 12.471313972338399
+          },
+          {
+            "X": 19.282373663845448,
+            "Y": -8.720647608988452,
+            "Z": -6.228790645685783,
+            "Length": 22.060314180448547
+          },
+          {
+            "X": 19.282373663845448,
+            "Y": -8.720647608988452,
+            "Z": 6.228790645685783,
+            "Length": 22.060314180448547
+          },
+          {
+            "X": -6.378569163119911,
+            "Y": -8.720647608988452,
+            "Z": 6.228790645685783,
+            "Length": 12.471313972338399
+          }
+        ],
+        "ThicknessM": 0.001,
+        "MaterialKey": "armor:plastic"
+      },
+      {
+        "VerticesM": [
+          {
+            "X": 19.282373663845448,
+            "Y": -8.720647608988452,
+            "Z": -6.228790645685783,
+            "Length": 22.060314180448547
+          },
+          {
+            "X": 22.208095729943054,
+            "Y": -5.794925542890846,
+            "Z": -6.228790645685783,
+            "Length": 23.7818946029484
+          },
+          {
+            "X": 22.208095729943054,
+            "Y": -5.794925542890846,
+            "Z": 6.228790645685783,
+            "Length": 23.7818946029484
+          },
+          {
+            "X": 19.282373663845448,
+            "Y": -8.720647608988452,
+            "Z": 6.228790645685783,
+            "Length": 22.060314180448547
+          }
+        ],
+        "ThicknessM": 0.001,
+        "MaterialKey": "armor:plastic"
+      },
+      {
+        "VerticesM": [
+          {
+            "X": 22.208095729943054,
+            "Y": -5.794925542890846,
+            "Z": -6.228790645685783,
+            "Length": 23.7818946029484
+          },
+          {
+            "X": 22.304315005748148,
+            "Y": -5.891144818695934,
+            "Z": -6.228790645685783,
+            "Length": 23.89531100568211
+          },
+          {
+            "X": 22.304315005748148,
+            "Y": -5.891144818695934,
+            "Z": 6.228790645685783,
+            "Length": 23.89531100568211
+          },
+          {
+            "X": 22.208095729943054,
+            "Y": -5.794925542890846,
+            "Z": 6.228790645685783,
+            "Length": 23.7818946029484
+          }
+        ],
+        "ThicknessM": 0.001,
+        "MaterialKey": "armor:plastic"
+      },
+      {
+        "VerticesM": [
+          {
+            "X": 22.304315005748148,
+            "Y": -5.891144818695934,
+            "Z": -6.228790645685783,
+            "Length": 23.89531100568211
+          },
+          {
+            "X": 25.041312168617896,
+            "Y": -5.891144818695934,
+            "Z": -6.228790645685783,
+            "Length": 26.468296796522463
+          },
+          {
+            "X": 25.041312168617896,
+            "Y": -5.891144818695934,
+            "Z": 6.228790645685783,
+            "Length": 26.468296796522463
+          },
+          {
+            "X": 22.304315005748148,
+            "Y": -5.891144818695934,
+            "Z": 6.228790645685783,
+            "Length": 23.89531100568211
+          }
+        ],
+        "ThicknessM": 0.001,
+        "MaterialKey": "armor:plastic"
+      },
+      {
+        "VerticesM": [
+          {
+            "X": 25.041312168617896,
+            "Y": -5.891144818695934,
+            "Z": -6.228790645685783,
+            "Length": 26.468296796522463
+          },
+          {
+            "X": 29.396904561461554,
+            "Y": -1.5355524258522761,
+            "Z": -6.228790645685783,
+            "Length": 30.08876454685374
+          },
+          {
+            "X": 29.396904561461554,
+            "Y": -1.5355524258522761,
+            "Z": 6.228790645685783,
+            "Length": 30.08876454685374
+          },
+          {
+            "X": 25.041312168617896,
+            "Y": -5.891144818695934,
+            "Z": 6.228790645685783,
+            "Length": 26.468296796522463
+          }
+        ],
+        "ThicknessM": 0.001,
+        "MaterialKey": "armor:plastic"
+      },
+      {
+        "VerticesM": [
+          {
+            "X": 29.396904561461554,
+            "Y": -1.5355524258522761,
+            "Z": -6.228790645685783,
+            "Length": 30.08876454685374
+          },
+          {
+            "X": 29.790189097078603,
+            "Y": -1.5355524258522708,
+            "Z": -6.228790645685783,
+            "Length": 30.47312128089317
+          },
+          {
+            "X": 29.790189097078603,
+            "Y": -1.5355524258522708,
+            "Z": 6.228790645685783,
+            "Length": 30.47312128089317
+          },
+          {
+            "X": 29.396904561461554,
+            "Y": -1.5355524258522761,
+            "Z": 6.228790645685783,
+            "Length": 30.08876454685374
+          }
+        ],
+        "ThicknessM": 0.001,
+        "MaterialKey": "armor:plastic"
+      },
+      {
+        "VerticesM": [
+          {
+            "X": 29.790189097078603,
+            "Y": -1.5355524258522708,
+            "Z": -6.228790645685783,
+            "Length": 30.47312128089317
+          },
+          {
+            "X": 30.085082315892052,
+            "Y": -1.2406592070388216,
+            "Z": -6.228790645685783,
+            "Length": 30.7481584185101
+          },
+          {
+            "X": 30.085082315892052,
+            "Y": -1.2406592070388216,
+            "Z": 6.228790645685783,
+            "Length": 30.7481584185101
+          },
+          {
+            "X": 29.790189097078603,
+            "Y": -1.5355524258522708,
+            "Z": 6.228790645685783,
+            "Length": 30.47312128089317
+          }
+        ],
+        "ThicknessM": 0.001,
+        "MaterialKey": "armor:plastic"
+      },
+      {
+        "VerticesM": [
+          {
+            "X": 30.085082315892052,
+            "Y": -1.2406592070388216,
+            "Z": -6.228790645685783,
+            "Length": 30.7481584185101
+          },
+          {
+            "X": 30.085082315892052,
+            "Y": 16.60360945153913,
+            "Z": -6.228790645685783,
+            "Length": 34.92262672940028
+          },
+          {
+            "X": 30.085082315892052,
+            "Y": 16.60360945153913,
+            "Z": 6.228790645685783,
+            "Length": 34.92262672940028
+          },
+          {
+            "X": 30.085082315892052,
+            "Y": -1.2406592070388216,
+            "Z": 6.228790645685783,
+            "Length": 30.7481584185101
+          }
+        ],
+        "ThicknessM": 0.001,
+        "MaterialKey": "armor:plastic"
+      },
+      {
+        "VerticesM": [
+          {
+            "X": 30.085082315892052,
+            "Y": 16.60360945153913,
+            "Z": -6.228790645685783,
+            "Length": 34.92262672940028
+          },
+          {
+            "X": 29.7901890970786,
+            "Y": 16.898502670352578,
+            "Z": -6.228790645685783,
+            "Length": 34.811098687737456
+          },
+          {
+            "X": 29.7901890970786,
+            "Y": 16.898502670352578,
+            "Z": 6.228790645685783,
+            "Length": 34.811098687737456
+          },
+          {
+            "X": 30.085082315892052,
+            "Y": 16.60360945153913,
+            "Z": 6.228790645685783,
+            "Length": 34.92262672940028
+          }
+        ],
+        "ThicknessM": 0.001,
+        "MaterialKey": "armor:plastic"
+      },
+      {
+        "VerticesM": [
+          {
+            "X": 29.7901890970786,
+            "Y": 16.898502670352578,
+            "Z": -6.228790645685783,
+            "Length": 34.811098687737456
+          },
+          {
+            "X": 5.253623912986228,
+            "Y": 16.898502670352578,
+            "Z": -6.228790645685783,
+            "Length": 18.760538095342486
+          },
+          {
+            "X": 5.253623912986228,
+            "Y": 16.898502670352578,
+            "Z": 6.228790645685783,
+            "Length": 18.760538095342486
+          },
+          {
+            "X": 29.7901890970786,
+            "Y": 16.898502670352578,
+            "Z": 6.228790645685783,
+            "Length": 34.811098687737456
+          }
+        ],
+        "ThicknessM": 0.001,
+        "MaterialKey": "armor:plastic"
+      },
+      {
+        "VerticesM": [
+          {
+            "X": 5.253623912986228,
+            "Y": 16.898502670352578,
+            "Z": -6.228790645685783,
+            "Length": 18.760538095342486
+          },
+          {
+            "X": -2.9242311483778973,
+            "Y": 8.720647608988452,
+            "Z": -6.228790645685783,
+            "Length": 11.10849474218187
+          },
+          {
+            "X": -2.9242311483778973,
+            "Y": 8.720647608988452,
+            "Z": 6.228790645685783,
+            "Length": 11.10849474218187
+          },
+          {
+            "X": 5.253623912986228,
+            "Y": 16.898502670352578,
+            "Z": 6.228790645685783,
+            "Length": 18.760538095342486
+          }
+        ],
+        "ThicknessM": 0.001,
+        "MaterialKey": "armor:plastic"
+      },
+      {
+        "VerticesM": [
+          {
+            "X": -2.9242311483778973,
+            "Y": 8.720647608988452,
+            "Z": -6.228790645685783,
+            "Length": 11.10849474218187
+          },
+          {
+            "X": -6.378569163119911,
+            "Y": 8.720647608988452,
+            "Z": -6.228790645685783,
+            "Length": 12.471313972338399
+          },
+          {
+            "X": -6.378569163119911,
+            "Y": 8.720647608988452,
+            "Z": 6.228790645685783,
+            "Length": 12.471313972338399
+          },
+          {
+            "X": -2.9242311483778973,
+            "Y": 8.720647608988452,
+            "Z": 6.228790645685783,
+            "Length": 11.10849474218187
+          }
+        ],
+        "ThicknessM": 0.001,
+        "MaterialKey": "armor:plastic"
+      },
+      {
+        "VerticesM": [
+          {
+            "X": -6.378569163119911,
+            "Y": 8.720647608988452,
+            "Z": -6.228790645685783,
+            "Length": 12.471313972338399
+          },
+          {
+            "X": -11.467515587516417,
+            "Y": 3.6317011845919476,
+            "Z": -6.228790645685783,
+            "Length": 13.545884989615159
+          },
+          {
+            "X": -11.467515587516417,
+            "Y": 3.6317011845919476,
+            "Z": 6.228790645685783,
+            "Length": 13.545884989615159
+          },
+          {
+            "X": -6.378569163119911,
+            "Y": 8.720647608988452,
+            "Z": 6.228790645685783,
+            "Length": 12.471313972338399
+          }
+        ],
+        "ThicknessM": 0.001,
+        "MaterialKey": "armor:plastic"
+      },
+      {
+        "VerticesM": [
+          {
+            "X": -11.467515587516417,
+            "Y": 3.6317011845919476,
+            "Z": -6.228790645685783,
+            "Length": 13.545884989615159
+          },
+          {
+            "X": -12.8165578145989,
+            "Y": 4.980743411674431,
+            "Z": -6.228790645685783,
+            "Length": 15.095356638903139
+          },
+          {
+            "X": -12.8165578145989,
+            "Y": 4.980743411674431,
+            "Z": 6.228790645685783,
+            "Length": 15.095356638903139
+          },
+          {
+            "X": -11.467515587516417,
+            "Y": 3.6317011845919476,
+            "Z": 6.228790645685783,
+            "Length": 13.545884989615159
+          }
+        ],
+        "ThicknessM": 0.001,
+        "MaterialKey": "armor:plastic"
+      },
+      {
+        "VerticesM": [
+          {
+            "X": -12.8165578145989,
+            "Y": 4.980743411674431,
+            "Z": -6.228790645685783,
+            "Length": 15.095356638903139
+          },
+          {
+            "X": -26.96289483080874,
+            "Y": 4.980743411674431,
+            "Z": -6.228790645685783,
+            "Length": 28.11766945352999
+          },
+          {
+            "X": -26.96289483080874,
+            "Y": 4.980743411674431,
+            "Z": 6.228790645685783,
+            "Length": 28.11766945352999
+          },
+          {
+            "X": -12.8165578145989,
+            "Y": 4.980743411674431,
+            "Z": 6.228790645685783,
+            "Length": 15.095356638903139
+          }
+        ],
+        "ThicknessM": 0.001,
+        "MaterialKey": "armor:plastic"
+      },
+      {
+        "VerticesM": [
+          {
+            "X": -26.96289483080874,
+            "Y": 4.980743411674431,
+            "Z": -6.228790645685783,
+            "Length": 28.11766945352999
+          },
+          {
+            "X": -30.81562135170519,
+            "Y": 1.1280168907779813,
+            "Z": -6.228790645685783,
+            "Length": 31.459065057711612
+          },
+          {
+            "X": -30.81562135170519,
+            "Y": 1.1280168907779813,
+            "Z": 6.228790645685783,
+            "Length": 31.459065057711612
+          },
+          {
+            "X": -26.96289483080874,
+            "Y": 4.980743411674431,
+            "Z": 6.228790645685783,
+            "Length": 28.11766945352999
+          }
+        ],
+        "ThicknessM": 0.001,
+        "MaterialKey": "armor:plastic"
+      },
+      {
+        "VerticesM": [
+          {
+            "X": -30.81562135170519,
+            "Y": 1.1280168907779813,
+            "Z": -6.228790645685783,
+            "Length": 31.459065057711612
+          },
+          {
+            "X": -30.81562135170519,
+            "Y": -1.1280168907779813,
+            "Z": -6.228790645685783,
+            "Length": 31.459065057711612
+          },
+          {
+            "X": -30.81562135170519,
+            "Y": -1.1280168907779813,
+            "Z": 6.228790645685783,
+            "Length": 31.459065057711612
+          },
+          {
+            "X": -30.81562135170519,
+            "Y": 1.1280168907779813,
+            "Z": 6.228790645685783,
+            "Length": 31.459065057711612
+          }
+        ],
+        "ThicknessM": 0.001,
+        "MaterialKey": "armor:plastic"
+      }
+    ],
+    "Modules": [
+      {
+        "SlotId": "r0.0:default-design-passive-sensor-s50",
+        "CenterM": {
+          "X": 30.162673747830976,
+          "Y": 0,
+          "Z": 0,
+          "Length": 30.162673747830976
+        },
+        "HalfExtentsM": {
+          "X": 0.07759143193892055,
+          "Y": 0.07759143193892055,
+          "Z": 6.228790645685783,
+          "Length": 6.229757119535511
+        },
+        "MaterialKey": "stainless-steel",
+        "MassKg": 30,
+        "Contents": 2
+      },
+      {
+        "SlotId": "r0.0:default-design-passive-sensor-s50",
+        "CenterM": {
+          "X": 30.12775760345846,
+          "Y": 0,
+          "Z": 0,
+          "Length": 30.12775760345846
+        },
+        "HalfExtentsM": {
+          "X": 0.03491614437251425,
+          "Y": 0.062073145551136445,
+          "Z": 6.228790645685783,
+          "Length": 6.229197791073837
+        },
+        "MaterialKey": "composite:copper=0.250|plastic=0.250|stainless-steel=0.500",
+        "MassKg": 40,
+        "Contents": 0
+      },
+      {
+        "SlotId": "r0.0:default-design-passive-sensor-s50",
+        "CenterM": {
+          "X": 30.19758989220349,
+          "Y": 0,
+          "Z": 0,
+          "Length": 30.19758989220349
+        },
+        "HalfExtentsM": {
+          "X": 0.034916144372514245,
+          "Y": 0.0698322887450285,
+          "Z": 6.228790645685783,
+          "Length": 6.229279941812852
+        },
+        "MaterialKey": "composite:aluminium=0.500|plastic=0.500",
+        "MassKg": 20,
+        "Contents": 0
+      },
+      {
+        "SlotId": "r1.0:default-design-bridge-well",
+        "CenterM": {
+          "X": 28.03225367711364,
+          "Y": 0,
+          "Z": 0,
+          "Length": 28.03225367711364
+        },
+        "HalfExtentsM": {
+          "X": 1.551828638778411,
+          "Y": 1.034552425852274,
+          "Z": 6.228790645685783,
+          "Length": 6.502023050847512
+        },
+        "MaterialKey": "composite:iron=0.893|stainless-steel=0.107",
+        "MassKg": 373,
+        "Contents": 2
+      },
+      {
+        "SlotId": "r1.0:default-design-bridge-well",
+        "CenterM": {
+          "X": 27.442558794377845,
+          "Y": 0,
+          "Z": 0,
+          "Length": 27.442558794377845
+        },
+        "HalfExtentsM": {
+          "X": 0.7759143193892056,
+          "Y": 0.9104061347500011,
+          "Z": 6.228790645685783,
+          "Length": 6.342611076599791
+        },
+        "MaterialKey": "composite:aluminium=0.455|iron=0.318|plastic=0.227",
+        "MassKg": 211,
+        "Contents": 9
+      },
+      {
+        "SlotId": "r1.0:default-design-bridge-well",
+        "CenterM": {
+          "X": 28.52883884152273,
+          "Y": 0,
+          "Z": 0,
+          "Length": 28.52883884152273
+        },
+        "HalfExtentsM": {
+          "X": 0.31036572775568216,
+          "Y": 0.6207314555113644,
+          "Z": 6.228790645685783,
+          "Length": 6.26733335100418
+        },
+        "MaterialKey": "composite:aluminium=0.235|copper=0.589|plastic=0.176",
+        "MassKg": 136,
+        "Contents": 0
+      },
+      {
+        "SlotId": "r1.0:default-design-bridge-well",
+        "CenterM": {
+          "X": 29.11853372425853,
+          "Y": 0,
+          "Z": 0,
+          "Length": 29.11853372425853
+        },
+        "HalfExtentsM": {
+          "X": 0.27932915498011385,
+          "Y": 0.9104061347500011,
+          "Z": 6.228790645685783,
+          "Length": 6.301166321784805
+        },
+        "MaterialKey": "composite:aluminium=0.400|plastic=0.100|stainless-steel=0.500",
+        "MassKg": 80,
+        "Contents": 0
+      },
+      {
+        "SlotId": "r10.0:default-design-battery-2t",
+        "CenterM": {
+          "X": -27.603787482196143,
+          "Y": 0.3274450944621341,
+          "Z": 0,
+          "Length": 27.605729543921417
+        },
+        "HalfExtentsM": {
+          "X": 0.1441682091192517,
+          "Y": 0.09611213941283447,
+          "Z": 6.228790645685783,
+          "Length": 6.231200119049771
+        },
+        "MaterialKey": "composite:aluminium=0.455|plastic=0.545",
+        "MassKg": 220,
+        "Contents": 2
+      },
+      {
+        "SlotId": "r10.0:default-design-battery-2t",
+        "CenterM": {
+          "X": -27.62541271356403,
+          "Y": 0.3274450944621341,
+          "Z": 0,
+          "Length": 27.627353255146115
+        },
+        "HalfExtentsM": {
+          "X": 0.1081261568394388,
+          "Y": 0.08650092547155103,
+          "Z": 6.228790645685783,
+          "Length": 6.230329572637632
+        },
+        "MaterialKey": "composite:copper=0.098|graphite=0.135|lithium=0.538|plastic=0.162|rare-earth-elements=0.067",
+        "MassKg": 1486,
+        "Contents": 0
+      },
+      {
+        "SlotId": "r10.0:default-design-battery-2t",
+        "CenterM": {
+          "X": -27.507194782086245,
+          "Y": 0.3274450944621341,
+          "Z": 0,
+          "Length": 27.509143662962686
+        },
+        "HalfExtentsM": {
+          "X": 0.01009177463834763,
+          "Y": 0.08650092547155103,
+          "Z": 6.228790645685783,
+          "Length": 6.229399422240117
+        },
+        "MaterialKey": "copper",
+        "MassKg": 218,
+        "Contents": 0
+      },
+      {
+        "SlotId": "r10.0:default-design-battery-2t",
+        "CenterM": {
+          "X": -27.485569550718356,
+          "Y": 0.3274450944621341,
+          "Z": 0,
+          "Length": 27.487519964836103
+        },
+        "HalfExtentsM": {
+          "X": 0.011533456729540134,
+          "Y": 0.04805606970641724,
+          "Z": 6.228790645685783,
+          "Length": 6.228986700438721
+        },
+        "MaterialKey": "composite:copper=0.474|plastic=0.526",
+        "MassKg": 76,
+        "Contents": 0
+      },
+      {
+        "SlotId": "r10.1:default-design-battery-2t",
+        "CenterM": {
+          "X": -27.603787482196143,
+          "Y": -0.3274450944621341,
+          "Z": 0,
+          "Length": 27.605729543921417
+        },
+        "HalfExtentsM": {
+          "X": 0.1441682091192517,
+          "Y": 0.09611213941283447,
+          "Z": 6.228790645685783,
+          "Length": 6.231200119049771
+        },
+        "MaterialKey": "composite:aluminium=0.455|plastic=0.545",
+        "MassKg": 220,
+        "Contents": 2
+      },
+      {
+        "SlotId": "r10.1:default-design-battery-2t",
+        "CenterM": {
+          "X": -27.62541271356403,
+          "Y": -0.3274450944621341,
+          "Z": 0,
+          "Length": 27.627353255146115
+        },
+        "HalfExtentsM": {
+          "X": 0.1081261568394388,
+          "Y": 0.08650092547155103,
+          "Z": 6.228790645685783,
+          "Length": 6.230329572637632
+        },
+        "MaterialKey": "composite:copper=0.098|graphite=0.135|lithium=0.538|plastic=0.162|rare-earth-elements=0.067",
+        "MassKg": 1486,
+        "Contents": 0
+      },
+      {
+        "SlotId": "r10.1:default-design-battery-2t",
+        "CenterM": {
+          "X": -27.507194782086245,
+          "Y": -0.3274450944621341,
+          "Z": 0,
+          "Length": 27.509143662962686
+        },
+        "HalfExtentsM": {
+          "X": 0.01009177463834763,
+          "Y": 0.08650092547155103,
+          "Z": 6.228790645685783,
+          "Length": 6.229399422240117
+        },
+        "MaterialKey": "copper",
+        "MassKg": 218,
+        "Contents": 0
+      },
+      {
+        "SlotId": "r10.1:default-design-battery-2t",
+        "CenterM": {
+          "X": -27.485569550718356,
+          "Y": -0.3274450944621341,
+          "Z": 0,
+          "Length": 27.487519964836103
+        },
+        "HalfExtentsM": {
+          "X": 0.011533456729540134,
+          "Y": 0.04805606970641724,
+          "Z": 6.228790645685783,
+          "Length": 6.228986700438721
+        },
+        "MaterialKey": "composite:copper=0.474|plastic=0.526",
+        "MassKg": 76,
+        "Contents": 0
+      },
+      {
+        "SlotId": "r11.0:default-design-reactor-5t",
+        "CenterM": {
+          "X": 19.59813935828252,
+          "Y": 0,
+          "Z": 0,
+          "Length": 19.59813935828252
+        },
+        "HalfExtentsM": {
+          "X": 0.31676569443707503,
+          "Y": 0.316765694437075,
+          "Z": 6.228790645685783,
+          "Length": 6.244879015491582
+        },
+        "MaterialKey": "stainless-steel",
+        "MassKg": 789.7231702692453,
+        "Contents": 2
+      },
+      {
+        "SlotId": "r11.0:default-design-reactor-5t",
+        "CenterM": {
+          "X": 19.59813935828252,
+          "Y": 0,
+          "Z": 0,
+          "Length": 19.59813935828252
+        },
+        "HalfExtentsM": {
+          "X": 0.23757427082780622,
+          "Y": 0.22173598610595247,
+          "Z": 6.228790645685783,
+          "Length": 6.23726232328547
+        },
+        "MaterialKey": "composite:fissile-fuels=0.702|graphite=0.175|stainless-steel=0.117|titanium=0.006",
+        "MassKg": 2025.9764884338263,
+        "Contents": 0
+      },
+      {
+        "SlotId": "r11.0:default-design-reactor-5t",
+        "CenterM": {
+          "X": 20.0336921881335,
+          "Y": 0,
+          "Z": 0,
+          "Length": 20.0336921881335
+        },
+        "HalfExtentsM": {
+          "X": 0.11878713541390315,
+          "Y": 0.190059416662245,
+          "Z": 6.228790645685783,
+          "Length": 6.232821662231685
+        },
+        "MaterialKey": "composite:nickel=0.320|stainless-steel=0.680",
+        "MassKg": 465.49108835798256,
+        "Contents": 6
+      },
+      {
+        "SlotId": "r11.0:default-design-reactor-5t",
+        "CenterM": {
+          "X": 20.350457882570577,
+          "Y": 0,
+          "Z": 0,
+          "Length": 20.350457882570577
+        },
+        "HalfExtentsM": {
+          "X": 0.19797855902317188,
+          "Y": 0.25341255554965997,
+          "Z": 6.228790645685783,
+          "Length": 6.237086366319278
+        },
+        "MaterialKey": "composite:nickel=0.219|stainless-steel=0.521|tungsten=0.260",
+        "MassKg": 455.06257110352675,
+        "Contents": 0
+      },
+      {
+        "SlotId": "r11.0:default-design-reactor-5t",
+        "CenterM": {
+          "X": 20.64346614992487,
+          "Y": 0,
+          "Z": 0,
+          "Length": 20.64346614992487
+        },
+        "HalfExtentsM": {
+          "X": 0.09502970833112251,
+          "Y": 0.25341255554965997,
+          "Z": 6.228790645685783,
+          "Length": 6.234667711799758
+        },
+        "MaterialKey": "composite:aluminium=0.320|copper=0.587|stainless-steel=0.093",
+        "MassKg": 841.8657565415244,
+        "Contents": 0
+      },
+      {
+        "SlotId": "r11.0:default-design-reactor-5t",
+        "CenterM": {
+          "X": 20.801848997143406,
+          "Y": 0,
+          "Z": 0,
+          "Length": 20.801848997143406
+        },
+        "HalfExtentsM": {
+          "X": 0.06335313888741495,
+          "Y": 0.316765694437075,
+          "Z": 6.228790645685783,
+          "Length": 6.237161777055475
+        },
+        "MaterialKey": "composite:aluminium=0.766|copper=0.234",
+        "MassKg": 421.88092529389456,
+        "Contents": 6
+      },
+      {
+        "SlotId": "r12.0:default-design-raptor",
+        "CenterM": {
+          "X": -31.29112172498373,
+          "Y": -0.490769517906568,
+          "Z": 0,
+          "Length": 31.29497009948172
+        },
+        "HalfExtentsM": {
+          "X": 0.25603866253459756,
+          "Y": 0.2926156143252544,
+          "Z": 6.228790645685783,
+          "Length": 6.240914404335487
+        },
+        "MaterialKey": "composite:titanium=0.667|tungsten=0.333",
+        "MassKg": 300,
+        "Contents": 0
+      },
+      {
+        "SlotId": "r12.0:default-design-raptor",
+        "CenterM": {
+          "X": -30.852198303495843,
+          "Y": -0.49076951790656803,
+          "Z": 0,
+          "Length": 30.85610142059327
+        },
+        "HalfExtentsM": {
+          "X": 0.182884758953284,
+          "Y": 0.21946171074394077,
+          "Z": 6.228790645685783,
+          "Length": 6.235338257490348
+        },
+        "MaterialKey": "composite:copper=0.555|stainless-steel=0.167|titanium=0.278",
+        "MassKg": 540,
+        "Contents": 0
+      },
+      {
+        "SlotId": "r12.0:default-design-raptor",
+        "CenterM": {
+          "X": -30.376697930217308,
+          "Y": -0.490769517906568,
+          "Z": 0,
+          "Length": 30.380662136684492
+        },
+        "HalfExtentsM": {
+          "X": 0.2926156143252544,
+          "Y": 0.365769517906568,
+          "Z": 6.228790645685783,
+          "Length": 6.24637848242958
+        },
+        "MaterialKey": "composite:aluminium=0.518|copper=0.172|stainless-steel=0.181|titanium=0.129",
+        "MassKg": 1160,
+        "Contents": 0
+      },
+      {
+        "SlotId": "r12.1:default-design-raptor",
+        "CenterM": {
+          "X": -31.29112172498373,
+          "Y": 0.490769517906568,
+          "Z": 0,
+          "Length": 31.29497009948172
+        },
+        "HalfExtentsM": {
+          "X": 0.25603866253459756,
+          "Y": 0.2926156143252544,
+          "Z": 6.228790645685783,
+          "Length": 6.240914404335487
+        },
+        "MaterialKey": "composite:titanium=0.667|tungsten=0.333",
+        "MassKg": 300,
+        "Contents": 0
+      },
+      {
+        "SlotId": "r12.1:default-design-raptor",
+        "CenterM": {
+          "X": -30.852198303495843,
+          "Y": 0.490769517906568,
+          "Z": 0,
+          "Length": 30.85610142059327
+        },
+        "HalfExtentsM": {
+          "X": 0.182884758953284,
+          "Y": 0.21946171074394077,
+          "Z": 6.228790645685783,
+          "Length": 6.235338257490348
+        },
+        "MaterialKey": "composite:copper=0.555|stainless-steel=0.167|titanium=0.278",
+        "MassKg": 540,
+        "Contents": 0
+      },
+      {
+        "SlotId": "r12.1:default-design-raptor",
+        "CenterM": {
+          "X": -30.376697930217308,
+          "Y": 0.490769517906568,
+          "Z": 0,
+          "Length": 30.380662136684492
+        },
+        "HalfExtentsM": {
+          "X": 0.2926156143252544,
+          "Y": 0.365769517906568,
+          "Z": 6.228790645685783,
+          "Length": 6.24637848242958
+        },
+        "MaterialKey": "composite:aluminium=0.518|copper=0.172|stainless-steel=0.181|titanium=0.129",
+        "MassKg": 1160,
+        "Contents": 0
+      },
+      {
+        "SlotId": "r2.0:default-design-crew-quarters-10",
+        "CenterM": {
+          "X": 23.672813587183022,
+          "Y": 1.5384076341014692,
+          "Z": 0,
+          "Length": 23.722748600914244
+        },
+        "HalfExtentsM": {
+          "X": 2.3076114511522037,
+          "Y": 1.5384076341014692,
+          "Z": 6.228790645685783,
+          "Length": 6.8183283556846375
+        },
+        "MaterialKey": "composite:aluminium=0.219|stainless-steel=0.781",
+        "MassKg": 725.8205998868139,
+        "Contents": 2
+      },
+      {
+        "SlotId": "r2.0:default-design-crew-quarters-10",
+        "CenterM": {
+          "X": 23.211291296952584,
+          "Y": 1.5384076341014692,
+          "Z": 0,
+          "Length": 23.262217042247894
+        },
+        "HalfExtentsM": {
+          "X": 1.5691757867834986,
+          "Y": 1.353798718009293,
+          "Z": 6.228790645685783,
+          "Length": 6.564519519850172
+        },
+        "MaterialKey": "composite:aluminium=0.467|plastic=0.533",
+        "MassKg": 795.899830220713,
+        "Contents": 9
+      },
+      {
+        "SlotId": "r2.0:default-design-crew-quarters-10",
+        "CenterM": {
+          "X": 25.241989373966522,
+          "Y": 1.5384076341014692,
+          "Z": 0,
+          "Length": 25.28882610174107
+        },
+        "HalfExtentsM": {
+          "X": 0.46152229023044056,
+          "Y": 1.353798718009293,
+          "Z": 6.228790645685783,
+          "Length": 6.3909003044208
+        },
+        "MaterialKey": "composite:plastic=0.429|stainless-steel=0.571",
+        "MassKg": 247.27956989247312,
+        "Contents": 0
+      },
+      {
+        "SlotId": "r2.1:default-design-crew-quarters-10",
+        "CenterM": {
+          "X": 23.672813587183022,
+          "Y": -1.5384076341014692,
+          "Z": 0,
+          "Length": 23.722748600914244
+        },
+        "HalfExtentsM": {
+          "X": 2.3076114511522037,
+          "Y": 1.5384076341014692,
+          "Z": 6.228790645685783,
+          "Length": 6.8183283556846375
+        },
+        "MaterialKey": "composite:aluminium=0.219|stainless-steel=0.781",
+        "MassKg": 725.8205998868139,
+        "Contents": 2
+      },
+      {
+        "SlotId": "r2.1:default-design-crew-quarters-10",
+        "CenterM": {
+          "X": 23.211291296952584,
+          "Y": -1.5384076341014692,
+          "Z": 0,
+          "Length": 23.262217042247894
+        },
+        "HalfExtentsM": {
+          "X": 1.5691757867834986,
+          "Y": 1.353798718009293,
+          "Z": 6.228790645685783,
+          "Length": 6.564519519850172
+        },
+        "MaterialKey": "composite:aluminium=0.467|plastic=0.533",
+        "MassKg": 795.899830220713,
+        "Contents": 9
+      },
+      {
+        "SlotId": "r2.1:default-design-crew-quarters-10",
+        "CenterM": {
+          "X": 25.241989373966522,
+          "Y": -1.5384076341014692,
+          "Z": 0,
+          "Length": 25.28882610174107
+        },
+        "HalfExtentsM": {
+          "X": 0.46152229023044056,
+          "Y": 1.353798718009293,
+          "Z": 6.228790645685783,
+          "Length": 6.3909003044208
+        },
+        "MaterialKey": "composite:plastic=0.429|stainless-steel=0.571",
+        "MassKg": 247.27956989247312,
+        "Contents": 0
+      },
+      {
+        "SlotId": "r3.0:default-design-crew-quarters-1",
+        "CenterM": {
+          "X": 23.672813587183022,
+          "Y": 3.6551476558261875,
+          "Z": 0,
+          "Length": 23.953333954157795
+        },
+        "HalfExtentsM": {
+          "X": 0.8674985814348734,
+          "Y": 0.5783323876232489,
+          "Z": 6.228790645685783,
+          "Length": 6.315445752054896
+        },
+        "MaterialKey": "composite:aluminium=0.223|stainless-steel=0.777",
+        "MassKg": 103,
+        "Contents": 2
+      },
+      {
+        "SlotId": "r3.0:default-design-crew-quarters-1",
+        "CenterM": {
+          "X": 23.499313870896046,
+          "Y": 3.6551476558261875,
+          "Z": 0,
+          "Length": 23.78188085052944
+        },
+        "HalfExtentsM": {
+          "X": 0.5898990353757139,
+          "Y": 0.508932501108459,
+          "Z": 6.228790645685783,
+          "Length": 6.277326347291849
+        },
+        "MaterialKey": "composite:aluminium=0.464|plastic=0.536",
+        "MassKg": 112,
+        "Contents": 9
+      },
+      {
+        "SlotId": "r3.0:default-design-crew-quarters-1",
+        "CenterM": {
+          "X": 24.262712622558738,
+          "Y": 3.6551476558261875,
+          "Z": 0,
+          "Length": 24.53648972837726
+        },
+        "HalfExtentsM": {
+          "X": 0.17349971628697464,
+          "Y": 0.508932501108459,
+          "Z": 6.228790645685783,
+          "Length": 6.251955482088695
+        },
+        "MaterialKey": "composite:plastic=0.429|stainless-steel=0.571",
+        "MassKg": 35,
+        "Contents": 0
+      },
+      {
+        "SlotId": "r3.1:default-design-crew-quarters-1",
+        "CenterM": {
+          "X": 23.672813587183022,
+          "Y": -3.6551476558261875,
+          "Z": 0,
+          "Length": 23.953333954157795
+        },
+        "HalfExtentsM": {
+          "X": 0.8674985814348734,
+          "Y": 0.5783323876232489,
+          "Z": 6.228790645685783,
+          "Length": 6.315445752054896
+        },
+        "MaterialKey": "composite:aluminium=0.223|stainless-steel=0.777",
+        "MassKg": 103,
+        "Contents": 2
+      },
+      {
+        "SlotId": "r3.1:default-design-crew-quarters-1",
+        "CenterM": {
+          "X": 23.499313870896046,
+          "Y": -3.655147655826188,
+          "Z": 0,
+          "Length": 23.78188085052944
+        },
+        "HalfExtentsM": {
+          "X": 0.5898990353757139,
+          "Y": 0.508932501108459,
+          "Z": 6.228790645685783,
+          "Length": 6.277326347291849
+        },
+        "MaterialKey": "composite:aluminium=0.464|plastic=0.536",
+        "MassKg": 112,
+        "Contents": 9
+      },
+      {
+        "SlotId": "r3.1:default-design-crew-quarters-1",
+        "CenterM": {
+          "X": 24.262712622558738,
+          "Y": -3.655147655826188,
+          "Z": 0,
+          "Length": 24.53648972837726
+        },
+        "HalfExtentsM": {
+          "X": 0.17349971628697464,
+          "Y": 0.508932501108459,
+          "Z": 6.228790645685783,
+          "Length": 6.251955482088695
+        },
+        "MaterialKey": "composite:plastic=0.429|stainless-steel=0.571",
+        "MassKg": 35,
+        "Contents": 0
+      },
+      {
+        "SlotId": "r3.2:default-design-crew-quarters-1",
+        "CenterM": {
+          "X": 23.672813587183022,
+          "Y": 4.811812431072685,
+          "Z": 0,
+          "Length": 24.156896365331015
+        },
+        "HalfExtentsM": {
+          "X": 0.8674985814348734,
+          "Y": 0.5783323876232489,
+          "Z": 6.228790645685783,
+          "Length": 6.315445752054896
+        },
+        "MaterialKey": "composite:aluminium=0.223|stainless-steel=0.777",
+        "MassKg": 103,
+        "Contents": 2
+      },
+      {
+        "SlotId": "r3.2:default-design-crew-quarters-1",
+        "CenterM": {
+          "X": 23.499313870896046,
+          "Y": 4.811812431072685,
+          "Z": 0,
+          "Length": 23.986898325434094
+        },
+        "HalfExtentsM": {
+          "X": 0.5898990353757139,
+          "Y": 0.508932501108459,
+          "Z": 6.228790645685783,
+          "Length": 6.277326347291849
+        },
+        "MaterialKey": "composite:aluminium=0.464|plastic=0.536",
+        "MassKg": 112,
+        "Contents": 9
+      },
+      {
+        "SlotId": "r3.2:default-design-crew-quarters-1",
+        "CenterM": {
+          "X": 24.262712622558738,
+          "Y": 4.811812431072685,
+          "Z": 0,
+          "Length": 24.735253438699527
+        },
+        "HalfExtentsM": {
+          "X": 0.17349971628697464,
+          "Y": 0.508932501108459,
+          "Z": 6.228790645685783,
+          "Length": 6.251955482088695
+        },
+        "MaterialKey": "composite:plastic=0.429|stainless-steel=0.571",
+        "MassKg": 35,
+        "Contents": 0
+      },
+      {
+        "SlotId": "r3.3:default-design-crew-quarters-1",
+        "CenterM": {
+          "X": 23.672813587183022,
+          "Y": -4.811812431072685,
+          "Z": 0,
+          "Length": 24.156896365331015
+        },
+        "HalfExtentsM": {
+          "X": 0.8674985814348734,
+          "Y": 0.5783323876232489,
+          "Z": 6.228790645685783,
+          "Length": 6.315445752054896
+        },
+        "MaterialKey": "composite:aluminium=0.223|stainless-steel=0.777",
+        "MassKg": 103,
+        "Contents": 2
+      },
+      {
+        "SlotId": "r3.3:default-design-crew-quarters-1",
+        "CenterM": {
+          "X": 23.499313870896046,
+          "Y": -4.811812431072685,
+          "Z": 0,
+          "Length": 23.986898325434094
+        },
+        "HalfExtentsM": {
+          "X": 0.5898990353757139,
+          "Y": 0.508932501108459,
+          "Z": 6.228790645685783,
+          "Length": 6.277326347291849
+        },
+        "MaterialKey": "composite:aluminium=0.464|plastic=0.536",
+        "MassKg": 112,
+        "Contents": 9
+      },
+      {
+        "SlotId": "r3.3:default-design-crew-quarters-1",
+        "CenterM": {
+          "X": 24.262712622558738,
+          "Y": -4.811812431072685,
+          "Z": 0,
+          "Length": 24.735253438699527
+        },
+        "HalfExtentsM": {
+          "X": 0.17349971628697464,
+          "Y": 0.508932501108459,
+          "Z": 6.228790645685783,
+          "Length": 6.251955482088695
+        },
+        "MaterialKey": "composite:plastic=0.429|stainless-steel=0.571",
+        "MassKg": 35,
+        "Contents": 0
+      },
+      {
+        "SlotId": "r4.0:default-design-fuel-tank-1500",
+        "CenterM": {
+          "X": -20.037172932110547,
+          "Y": 0,
+          "Z": 0,
+          "Length": 20.037172932110547
+        },
+        "HalfExtentsM": {
+          "X": 6.719615117511647,
+          "Y": 4.479743411674431,
+          "Z": 6.228790645685783,
+          "Length": 10.19897844245757
+        },
+        "MaterialKey": "stainless-steel",
+        "MassKg": 20311,
+        "Contents": 2
+      },
+      {
+        "SlotId": "r5.0:default-design-shuttlebay",
+        "CenterM": {
+          "X": 16.295078245827796,
+          "Y": 16.898502670352578,
+          "Z": 0,
+          "Length": 23.475284184383444
+        },
+        "HalfExtentsM": {
+          "X": 11.04145433284157,
+          "Y": 8.178855061364125,
+          "Z": 6.228790645685783,
+          "Length": 15.086590628992694
+        },
+        "MaterialKey": "composite:stainless-steel=0.822|titanium=0.178",
+        "MassKg": 2106,
+        "Contents": 2
+      },
+      {
+        "SlotId": "r5.0:default-design-shuttlebay",
+        "CenterM": {
+          "X": 7.707280431395466,
+          "Y": 16.898502670352578,
+          "Z": 0,
+          "Length": 18.57314093383466
+        },
+        "HalfExtentsM": {
+          "X": 1.2268282592046198,
+          "Y": 7.360969555227713,
+          "Z": 6.228790645685783,
+          "Length": 9.720432772174036
+        },
+        "MaterialKey": "composite:aluminium=0.340|plastic=0.242|stainless-steel=0.418",
+        "MassKg": 1241,
+        "Contents": 0
+      },
+      {
+        "SlotId": "r5.0:default-design-shuttlebay",
+        "CenterM": {
+          "X": 17.521906505032415,
+          "Y": 16.898502670352578,
+          "Z": 0,
+          "Length": 24.342896295860328
+        },
+        "HalfExtentsM": {
+          "X": 7.360969555227713,
+          "Y": 4.907313036818475,
+          "Z": 6.228790645685783,
+          "Length": 10.81958534058032
+        },
+        "MaterialKey": "composite:aluminium=0.556|plastic=0.296|titanium=0.148",
+        "MassKg": 2531,
+        "Contents": 0
+      },
+      {
+        "SlotId": "r5.0:default-design-shuttlebay",
+        "CenterM": {
+          "X": 28.563360837873986,
+          "Y": 16.898502670352578,
+          "Z": 0,
+          "Length": 33.187723255060845
+        },
+        "HalfExtentsM": {
+          "X": 1.226828259204618,
+          "Y": 6.5430840490913,
+          "Z": 6.228790645685783,
+          "Length": 9.116736771391327
+        },
+        "MaterialKey": "composite:aluminium=0.260|plastic=0.277|titanium=0.462",
+        "MassKg": 1622,
+        "Contents": 0
+      },
+      {
+        "SlotId": "r6.0:default-design-cargo-hold-5t",
+        "CenterM": {
+          "X": 6.451902250362767,
+          "Y": 0,
+          "Z": 0,
+          "Length": 6.451902250362767
+        },
+        "HalfExtentsM": {
+          "X": 12.329471413482679,
+          "Y": 8.219647608988453,
+          "Z": 6.228790645685783,
+          "Length": 16.074088000867075
+        },
+        "MaterialKey": "composite:aluminium=0.079|plastic=0.184|stainless-steel=0.605|titanium=0.132",
+        "MassKg": 38,
+        "Contents": 2
+      },
+      {
+        "SlotId": "r6.0:default-design-cargo-hold-5t",
+        "CenterM": {
+          "X": -3.4116748804233756,
+          "Y": 0,
+          "Z": 0,
+          "Length": 3.4116748804233756
+        },
+        "HalfExtentsM": {
+          "X": 1.2329471413482684,
+          "Y": 7.397682848089608,
+          "Z": 6.228790645685783,
+          "Length": 9.749036007834865
+        },
+        "MaterialKey": "composite:aluminium=0.583|plastic=0.250|stainless-steel=0.167",
+        "MassKg": 12,
+        "Contents": 0
+      },
+      {
+        "SlotId": "r7.0:default-design-passenger-hold",
+        "CenterM": {
+          "X": -9.347563488859405,
+          "Y": 0,
+          "Z": 0,
+          "Length": 9.347563488859405
+        },
+        "HalfExtentsM": {
+          "X": 3.4699943257394934,
+          "Y": 2.3133295504929956,
+          "Z": 6.228790645685783,
+          "Length": 7.4960114152548565
+        },
+        "MaterialKey": "composite:aluminium=0.250|stainless-steel=0.750",
+        "MassKg": 4,
+        "Contents": 2
+      },
+      {
+        "SlotId": "r7.0:default-design-passenger-hold",
+        "CenterM": {
+          "X": -10.041562354007304,
+          "Y": 0,
+          "Z": 0,
+          "Length": 10.041562354007304
+        },
+        "HalfExtentsM": {
+          "X": 2.3595961415028555,
+          "Y": 2.035730004433836,
+          "Z": 6.228790645685783,
+          "Length": 6.964892210919712
+        },
+        "MaterialKey": "composite:aluminium=0.250|plastic=0.750",
+        "MassKg": 4,
+        "Contents": 9
+      },
+      {
+        "SlotId": "r7.0:default-design-passenger-hold",
+        "CenterM": {
+          "X": -6.98796734735655,
+          "Y": 0,
+          "Z": 0,
+          "Length": 6.98796734735655
+        },
+        "HalfExtentsM": {
+          "X": 0.6939988651478985,
+          "Y": 2.035730004433836,
+          "Z": 6.228790645685783,
+          "Length": 6.589663419595986
+        },
+        "MaterialKey": "composite:plastic=0.500|stainless-steel=0.500",
+        "MassKg": 2,
+        "Contents": 0
+      },
+      {
+        "SlotId": "r8.0:default-design-alcubierre-2k",
+        "CenterM": {
+          "X": -29.017434615331073,
+          "Y": 0.1983266951963435,
+          "Z": 0,
+          "Length": 29.018112363367838
+        },
+        "HalfExtentsM": {
+          "X": 0.5099829305048833,
+          "Y": 0.0849971550841472,
+          "Z": 6.228790645685783,
+          "Length": 6.250211197516566
+        },
+        "MaterialKey": "composite:aluminium=0.416|copper=0.584",
+        "MassKg": 317,
+        "Contents": 0
+      },
+      {
+        "SlotId": "r8.0:default-design-alcubierre-2k",
+        "CenterM": {
+          "X": -29.017434615331073,
+          "Y": -0.1983266951963435,
+          "Z": 0,
+          "Length": 29.018112363367838
+        },
+        "HalfExtentsM": {
+          "X": 0.5099829305048833,
+          "Y": 0.0849971550841472,
+          "Z": 6.228790645685783,
+          "Length": 6.250211197516566
+        },
+        "MaterialKey": "composite:aluminium=0.415|copper=0.585",
+        "MassKg": 316,
+        "Contents": 0
+      },
+      {
+        "SlotId": "r8.0:default-design-alcubierre-2k",
+        "CenterM": {
+          "X": -29.244093695555467,
+          "Y": 0,
+          "Z": 0,
+          "Length": 29.244093695555467
+        },
+        "HalfExtentsM": {
+          "X": 0.3399886203365888,
+          "Y": 0.11332954011219627,
+          "Z": 6.228790645685783,
+          "Length": 6.239091981562953
+        },
+        "MaterialKey": "composite:aluminium=0.104|copper=0.074|stainless-steel=0.822",
+        "MassKg": 760,
+        "Contents": 0
+      },
+      {
+        "SlotId": "r8.0:default-design-alcubierre-2k",
+        "CenterM": {
+          "X": -28.677445994994482,
+          "Y": 0,
+          "Z": 0,
+          "Length": 28.677445994994482
+        },
+        "HalfExtentsM": {
+          "X": 0.22665908022439255,
+          "Y": 0.11332954011219627,
+          "Z": 6.228790645685783,
+          "Length": 6.233943441441615
+        },
+        "MaterialKey": "composite:aluminium=0.260|copper=0.122|stainless-steel=0.618",
+        "MassKg": 607,
+        "Contents": 0
+      },
+      {
+        "SlotId": "r9.0:default-design-jump-drive-1k",
+        "CenterM": {
+          "X": -27.811987141740513,
+          "Y": 0,
+          "Z": 0,
+          "Length": 27.811987141740513
+        },
+        "HalfExtentsM": {
+          "X": 0.13879977302957977,
+          "Y": 0.2313329550492996,
+          "Z": 6.228790645685783,
+          "Length": 6.234630159108687
+        },
+        "MaterialKey": "composite:copper=0.545|stainless-steel=0.455",
+        "MassKg": 275,
+        "Contents": 0
+      },
+      {
+        "SlotId": "r9.0:default-design-jump-drive-1k",
+        "CenterM": {
+          "X": -27.464987709166564,
+          "Y": 0,
+          "Z": 0,
+          "Length": 27.464987709166564
+        },
+        "HalfExtentsM": {
+          "X": 0.20819965954436961,
+          "Y": 0.2313329550492996,
+          "Z": 6.228790645685783,
+          "Length": 6.2365611471474365
+        },
+        "MaterialKey": "composite:stainless-steel=0.872|tungsten=0.128",
+        "MassKg": 359,
+        "Contents": 2
+      },
+      {
+        "SlotId": "r9.0:default-design-jump-drive-1k",
+        "CenterM": {
+          "X": -27.464987709166564,
+          "Y": 0,
+          "Z": 0,
+          "Length": 27.464987709166564
+        },
+        "HalfExtentsM": {
+          "X": 0.13879977302957977,
+          "Y": 0.1619330685345097,
+          "Z": 6.228790645685783,
+          "Length": 6.232440982749919
+        },
+        "MaterialKey": "composite:copper=0.410|stainless-steel=0.169|tungsten=0.421",
+        "MassKg": 366,
+        "Contents": 0
+      }
+    ]
+  }
+}

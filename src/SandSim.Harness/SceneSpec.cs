@@ -349,23 +349,28 @@ public static class SceneFiles
         catch { return false; }
     }
 
+    /// <summary>The scene files in <paramref name="dir"/>, then the Pulsar4X ships in its pulsar4x/ subfolder (ShipSceneImport).</summary>
     public static List<SceneSpec> LoadFolder(string dir)
     {
         var list = new List<SceneSpec>();
         if (!Directory.Exists(dir)) return list;
         foreach (string f in Directory.GetFiles(dir, "*.json").OrderBy(f => f, StringComparer.Ordinal))
             if (IsSceneFile(f)) list.Add(SceneSpec.Load(f));
+        list.AddRange(ShipSceneImport.LoadFolder(dir));
         return list;
     }
 
-    /// <summary>A path to a scene file, or an id found in <paramref name="dirs"/> (default dirs if null). Null if neither.</summary>
+    /// <summary>A path to a scene file (or a Pulsar4X *.shipscene.json), or an id found in <paramref name="dirs"/>
+    /// (default dirs if null), including pulsar4x-* ship ids. Null if neither.</summary>
     public static SceneSpec? Find(string idOrPath, IEnumerable<string>? dirs = null)
     {
+        if (File.Exists(idOrPath) && ShipSceneImport.IsShipSceneFile(idOrPath)) return ShipSceneImport.Load(idOrPath);
         if (File.Exists(idOrPath) && IsSceneFile(idOrPath)) return SceneSpec.Load(idOrPath);
         foreach (string d in dirs ?? DefaultDirs())
         {
             string p = Path.Combine(d, idOrPath + ".json");
             if (File.Exists(p) && IsSceneFile(p)) return SceneSpec.Load(p);
+            if (ShipSceneImport.Find(d, idOrPath) is { } ship) return ship;
         }
         return null;
     }
