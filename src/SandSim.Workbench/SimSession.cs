@@ -74,6 +74,21 @@ public sealed class SimSession : IDisposable
     private readonly List<ProjectileTrack> _tracks = new();
     private double _approachCellsPerFrame = 2;
 
+    // Session journal (every step, brush stamp and launch since the scene was loaded; see SessionJournal).
+    private readonly SessionJournal _journal = new();
+    private double _loadWallS;
+    private bool _journalWasPlaying;
+
+    // Audit sampling (sim thread). _mutations counts state changes; the cached sample is current when its count matches.
+    private long _mutations;
+    private AuditTotals _lastAudit;
+    private long _lastAuditMutation = -1;
+    private double _lastAuditWallS = double.NegativeInfinity;
+    private bool _auditOwed;
+    private double _auditIntervalS;
+    private long _auditScans, _auditSkipped;
+    private double _auditCostS;
+
     public SimSession(ModelCatalog catalog, IReadOnlyList<WorkbenchScene>? neutralScenes = null, IReadOnlyList<SceneSpec>? officialScenes = null,
         Func<CounterOptions, IStepCounterSource>? counterSource = null)
     {
@@ -106,6 +121,15 @@ public sealed class SimSession : IDisposable
         Publish();
         Volatile.Write(ref _publishCostS, Stopwatch.GetElapsedTime(t0).TotalSeconds);
     }
+
+    /// <summary>Where the last snapshot's time went, ms: Material overlay, audit + mass-by-material, the view overlay(s), metrics, total.</summary>
+    public readonly record struct PublishParts(double MaterialMs, double MassTableMs, double FieldMs, double MetricsMs, double TotalMs);
+
+    /// <summary>Breakdown of the last snapshot (sim thread writes, anyone reads).</summary>
+    public PublishParts LastPublishParts => _publishParts;
+    private volatile PublishPartsBox? _publishPartsBox;
+    private PublishParts _publishParts { get => _publishPartsBox?.Value ?? default; set => _publishPartsBox = new PublishPartsBox(value); }
+    private sealed record PublishPartsBox(PublishParts Value);
 
     /// <summary>Latest published snapshot. Never blocks.</summary>
     public SimSnapshot Snapshot => Volatile.Read(ref _snapshot);
@@ -231,6 +255,25 @@ public sealed class SimSession : IDisposable
         _wake.Set();
     }
 
+    /// <summary>
+    /// Least wall time between automatic audit scans while playing (Play or Play to end), seconds. The scan
+    /// (<see cref="ISimHarness.ReadAudit"/>) reads the whole grid: ~10-40 ms on planet-city, more than a step there.
+    /// 0 (the default, and what the runner and tests use) = a sample after every step and brush batch, as before.
+    /// When set, steps and brush batches while playing take a sample only once the interval has passed; a sample is
+    /// always taken when play stops, after single steps, launches and scene loads, and on <see cref="RefreshAudit"/>.
+    /// The audit's totals are cumulative, so a skipped sample loses nothing: the next one accounts for everything.
+    /// </summary>
+    public double AuditIntervalWhilePlayingS { get => Volatile.Read(ref _auditIntervalS); set => Volatile.Write(ref _auditIntervalS, Math.Max(0, value)); }
+
+    /// <summary>Audit scans run (ReadAudit calls by the session) and automatic samples skipped by the interval.</summary>
+    public (long Scans, long Skipped) AuditCounts => (Interlocked.Read(ref _auditScans), Interlocked.Read(ref _auditSkipped));
+
+    /// <summary>Wall time of the last audit scan, seconds.</summary>
+    public double LastAuditCostS => Volatile.Read(ref _auditCostS);
+
+    /// <summary>Take an audit sample now (the Audit panel's Refresh). Queued behind running work like any request.</summary>
+    public Task RefreshAudit() => Invoke("Audit", _ => { if (_model != null) RecordAudit(); return 0; });
+
     /// <summary>Audit totals recorded since <paramref name="cursor"/> (every step, paint, launch).</summary>
     public int DrainAudit(ref int cursor, List<AuditTotals> dest)
     {
@@ -252,6 +295,7 @@ public sealed class SimSession : IDisposable
         var tcs = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
         Enqueue(label, () =>
         {
+            _mutations++; // arbitrary work may change the sim: the next audit read scans afresh
             try { tcs.SetResult(work(_model?.Harness)); }
             catch (Exception e) { tcs.SetException(e); throw; }
         });
@@ -276,6 +320,7 @@ public sealed class SimSession : IDisposable
             DoLoadScene(scenario.Scene, forScenario: true);
             _scenario = new ScenarioPlayer(RequireSim(), scenario, loadScene: false);
             _scenarioJson = scenario.ToJson();
+            _journal.SetScenario(_scenarioJson);
             if (scenario.StepDtS is > 0) StepDt = scenario.StepDtS.Value;
             _status = $"Scenario '{scenario.Name}' loaded: {scenario.Events.Count} events over {scenario.DurationS:G4} s.";
             return 0;
@@ -299,20 +344,49 @@ public sealed class SimSession : IDisposable
     /// one audit sample after the batch, and the snapshot is redrawn at most every <see cref="PublishInterval"/> while
     /// strokes keep coming (while playing, at most every <see cref="PublishGap"/>, so steps still run); the state after
     /// the last stroke is always published. The task completes once its batch has been applied and audited.
+    /// Every stamp goes into the <see cref="JournalCopy">session journal</see> as it is applied; <paramref name="stroke"/>
+    /// groups the stamps of one mouse drag (0 = none).
     /// </summary>
-    public Task<int> Paint(PaintOp op)
+    public Task<int> Paint(PaintOp op, int stroke = 0)
     {
         var tcs = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
         int n = 0;
         Interlocked.Increment(ref _pending);
         _queue.Enqueue(new Request("Paint", () =>
         {
-            try { n = RequireSim().Paint(op); }
+            try { n = DoPaint(op, stroke); }
             catch (Exception e) { tcs.TrySetException(e); throw; }
         }, IsPaint: true, Complete: () => tcs.TrySetResult(n)));
         _wake.Set();
         return tcs.Task;
     }
+
+    /// <summary>Apply one stamp and journal it. Sim thread.</summary>
+    private int DoPaint(PaintOp op, int stroke)
+    {
+        var sim = RequireSim();
+        double t = sim.SimTime;
+        _mutations++;
+        int n = sim.Paint(op);
+        string? name = null;
+        PaintPlacement? resolved = null;
+        if (op.Kind == PaintKind.SetMaterial)
+        {
+            foreach (var m in sim.Materials) if (m.Id == op.MaterialId) { name = m.Name; break; }
+            if (op.Placement == PaintPlacement.Auto)
+                try { resolved = sim.ResolvePlacement(op.MaterialId, PaintPlacement.Auto); } catch { resolved = null; }
+        }
+        _journal.AddBrush(op, stroke, n, t, WallSinceLoad, sim.Grid, name, resolved);
+        return n;
+    }
+
+    private double WallSinceLoad => _clock.Elapsed.TotalSeconds - _loadWallS;
+
+    /// <summary>A copy of the session journal: everything done to the sim since its scene was loaded (see <see cref="SessionJournal"/>).</summary>
+    public SessionJournal JournalCopy() => _journal.Copy();
+
+    /// <summary>Brush stamps journalled since the scene was loaded.</summary>
+    public int JournalBrushCount => _journal.BrushCount;
 
     /// <summary>Paint batches run so far (each drains the strokes queued back to back). For tests and the status line.</summary>
     public long PaintBatches => Interlocked.Read(ref _paintBatches);
@@ -323,9 +397,15 @@ public sealed class SimSession : IDisposable
         // Copy on the caller's thread: the UI keeps editing its own object, and the sim thread
         // (which may get to this request later) never reads or writes the caller's instance.
         spec = SpecJson.Deserialize<EventSpec>(SpecJson.Serialize<EventSpec>(spec));
-        return Invoke($"Launching {spec.Kind} '{spec.Name}'", _ =>
+        return Invoke($"Launching {spec.Kind} '{spec.Name}'", _ => DoLaunch(spec));
+    }
+
+    /// <summary>Launch on the sim thread: track, launch log, journal, timeline. <paramref name="spec"/> is the session's own copy.</summary>
+    private (bool Ok, int Id, string? Error) DoLaunch(EventSpec spec)
+    {
         {
             var sim = RequireSim();
+            _mutations++;
             spec.AtTimeS = sim.SimTime;
             var g = sim.Grid;
             float[]? matBefore = null;
@@ -345,19 +425,133 @@ public sealed class SimSession : IDisposable
             }
             if (ok)
             {
+                string json = SpecJson.Serialize<EventSpec>(spec);
                 lock (_launched)
                 {
                     _launched.Add(id);
-                    _launchLog.Add(new LaunchRecord(id, spec.AtTimeS, spec.Kind.ToString(), spec.Name, SpecJson.Serialize<EventSpec>(spec)));
+                    _launchLog.Add(new LaunchRecord(id, spec.AtTimeS, spec.Kind.ToString(), spec.Name, json));
                 }
+                _journal.AddLaunch(id, json, spec.AtTimeS, WallSinceLoad);
                 _timeline.Recording = true;
                 _timeline.CaptureStep(sim);
                 _timeline.CaptureHarnessEnds(sim);
             }
             _status = ok ? $"Launched {spec.Kind} as event {id} at t={sim.SimTime:G6} s." : "Sim refused: " + (string.IsNullOrWhiteSpace(err) ? "(no reason given)" : err);
             return (ok, id, err);
-        });
+        }
     }
+
+    /// <summary>How a <see cref="Replay"/> went.</summary>
+    public sealed record ReplayResult(bool Ok, long Steps, int Stamps, int Launches, double SimTimeS, double WallS, IReadOnlyList<string> Notes);
+
+    /// <summary>
+    /// Play a session journal back into the live sim: switch to its model if another is loaded (and the catalog has it),
+    /// load its scene (or scenario) afresh, then apply its steps, brush stamps and launches in their recorded order with
+    /// the recorded dts (the workbench's event caps are not applied again: the dts are already the capped ones). The
+    /// models are deterministic, so the final state is the recorded session's, bit for bit, given the same model build
+    /// and sim options. The replay is journalled like a live session, so it can be saved again. Runs on the sim thread
+    /// as one request (redrawn every <see cref="PublishGap"/>); Pause stops it at the next step.
+    /// </summary>
+    public Task<ReplayResult> Replay(SessionJournal journal, Action<string>? progress = null)
+    {
+        var j = journal.Copy();
+        return Invoke("Replay", _ => DoReplay(j, progress));
+    }
+
+    private ReplayResult DoReplay(SessionJournal j, Action<string>? progress)
+    {
+        var wall = Stopwatch.StartNew();
+        var notes = new List<string>();
+        if (j.Model != null && (_model == null || !_model.Entry.Matches(j.Model)))
+        {
+            var entry = _catalog.Find(j.Model);
+            if (entry != null) DoSwitchModel(entry, null);
+            else notes.Add($"model '{j.Model}' is not installed: replaying into {_model?.Entry.Name ?? "nothing"}");
+        }
+        var sim = RequireSim();
+        if (j.ScenarioJson != null)
+        {
+            var sc = SpecJson.Deserialize<Scenario>(j.ScenarioJson);
+            DoLoadScene(sc.Scene, forScenario: true);
+            _scenario = new ScenarioPlayer(sim, sc, loadScene: false);
+            _scenarioJson = sc.ToJson();
+            _journal.SetScenario(_scenarioJson);
+        }
+        else DoLoadScene(j.SceneKey ?? j.SceneId ?? throw new InvalidOperationException("the journal names no scene"));
+        sim = RequireSim();
+        if (!sim.Grid.Equals(j.Grid) && j.Grid.CellCount > 0) notes.Add($"grid differs: recorded {j.Grid.Width}x{j.Grid.Height}, now {sim.Grid.Width}x{sim.Grid.Height}");
+        string opts = _model!.Options.ActiveLabel;
+        if (j.ModelOptions != null && j.ModelOptions != opts) notes.Add($"sim options differ: recorded '{j.ModelOptions}', now '{opts}'");
+
+        long steps = 0, total = j.Entries.Where(e => e.Kind == JournalKind.Step).Sum(e => (long)(e.Count ?? 1));
+        int stamps = 0, launches = 0;
+        long lastPublish = _clock.Elapsed.Ticks;
+        _playing = false;
+        _playToEnd = true; // Pause (Playing = false) clears it: stops the replay at the next step
+        bool ok = true;
+        try
+        {
+            foreach (var e in j.Entries)
+            {
+                if (!_playToEnd) { notes.Add($"paused at entry {e.Seq} (t = {sim.SimTime:G6} s)"); ok = false; break; }
+                switch (e.Kind)
+                {
+                    case JournalKind.Step:
+                        for (int k = 0; k < (e.Count ?? 1) && ok; k++)
+                        {
+                            _busyLabel = $"Replay: step {steps + 1} / {total}, t = {sim.SimTime:G6} s";
+                            if (!DoStep(e.DtS ?? 0, exact: true)) { notes.Add($"step {steps} failed at t = {sim.SimTime:G6} s"); ok = false; }
+                            steps++;
+                            if (!_playToEnd) break;
+                            if (_clock.Elapsed.Ticks - lastPublish >= TimeSpan.FromSeconds(PublishGap).Ticks)
+                            {
+                                TimedPublish();
+                                lastPublish = _clock.Elapsed.Ticks;
+                                progress?.Invoke(_busyLabel);
+                            }
+                        }
+                        break;
+                    case JournalKind.Brush:
+                        DoPaint(e.ToPaintOp(), e.Stroke ?? 0);
+                        stamps++;
+                        break;
+                    case JournalKind.Launch:
+                        var spec = SpecJson.Deserialize<EventSpec>(e.SpecJson ?? throw new InvalidOperationException($"launch entry {e.Seq} has no spec"));
+                        var (lok, id, err) = DoLaunch(spec);
+                        launches++;
+                        if (!lok) notes.Add($"launch at entry {e.Seq} refused: {err}");
+                        else if (e.EventId is int rid && rid != id) notes.Add($"launch at entry {e.Seq} got event id {id}, recorded {rid}");
+                        break;
+                    case JournalKind.Play:
+                    case JournalKind.Pause:
+                        _journal.AddMarker(e.Kind, sim.SimTime, WallSinceLoad);
+                        break;
+                }
+                if (!ok) break;
+            }
+        }
+        finally { _playToEnd = false; _playing = false; }
+        if (_model != null) RecordAudit();
+        _status = $"Replay {(ok ? "done" : "stopped")}: {steps} steps, {stamps} brush stamps, {launches} launches to t = {sim.SimTime:G6} s in {wall.Elapsed.TotalSeconds:F1} s." +
+                  (notes.Count > 0 ? " " + string.Join("; ", notes) : "");
+        return new ReplayResult(ok, steps, stamps, launches, sim.SimTime, wall.Elapsed.TotalSeconds, notes);
+    }
+
+    /// <summary>The live state as one frame (every overlay the model has, not added to the timeline) and the journal that led to it.</summary>
+    public sealed record CapturedState(TimelineFrame Frame, SessionJournal Journal);
+
+    /// <summary>
+    /// Capture the live state and a copy of the journal at the same moment (one sim-thread request, so they agree even
+    /// while playing): what Save package stores as final/ and journal.json.
+    /// </summary>
+    public Task<CapturedState> CaptureState() => Invoke("Capture state", _ =>
+    {
+        var sim = RequireSim();
+        var snap = FrameSnapshot.Capture(sim);
+        var ev = sim.Events.ToArray();
+        var frame = new TimelineFrame { Snapshot = snap, Events = ev, Kind = TimelineFrameKind.Step, Bytes = TimelineFrame.EstimateBytes(snap, ev.Length) };
+        return new CapturedState(frame, _journal.Copy());
+    });
 
     private readonly HashSet<int> _launched = new();
     private readonly List<LaunchRecord> _launchLog = new();
@@ -500,7 +694,7 @@ public sealed class SimSession : IDisposable
             RunBusy(next.Label, next.Action);
             done.Add(next);
         }
-        if (_model != null) RunBusy("Paint", RecordAudit);
+        if (_model != null) RunBusy("Paint", AutoAudit);
         Interlocked.Increment(ref _paintBatches);
         foreach (var r in done) r.Complete?.Invoke();
         return done.Count;
@@ -518,6 +712,20 @@ public sealed class SimSession : IDisposable
         void PublishNow() { TimedPublish(); lastPublish = _clock.Elapsed.TotalSeconds; paintDirty = false; }
         while (!_stop)
         {
+            bool playingNow = _playing;
+            if (playingNow != _journalWasPlaying)
+            {
+                _journalWasPlaying = playingNow;
+                if (_model != null) _journal.AddMarker(playingNow ? JournalKind.Play : JournalKind.Pause, SafeSimTime(_model.Harness), WallSinceLoad);
+                // Paused: redraw once, so the snapshot (and its audit) is the paused state, not the last redraw during play.
+                if (!playingNow) _publishRequested = true;
+            }
+            // Play stopped with audit samples skipped by the interval: take one now, so a paused sim always shows a current audit.
+            if (_auditOwed && !_playing && !_playToEnd && _model != null)
+            {
+                RunBusy("Audit", RecordAudit);
+                _publishRequested = true;
+            }
             if (_queue.TryDequeue(out var req))
             {
                 Interlocked.Decrement(ref _pending);
@@ -757,13 +965,16 @@ public sealed class SimSession : IDisposable
                 _stepLog.Add(new StepLogEntry(start, dt, _lastStep.SubSteps, _lastStep.MinDtS, _lastStepWall, sb.ToString()));
     }
 
-    private bool DoStep(double dt)
+    /// <param name="exact">Replay: step exactly <paramref name="dt"/> (it is already the capped dt the session took).</param>
+    private bool DoStep(double dt, bool exact = false)
     {
         var sim = RequireSim();
         bool before = HasActiveEvent(sim.Events);
-        if (before) dt = EventAwareDt(dt, sim);
+        if (before && !exact) dt = EventAwareDt(dt, sim);
         ApplyCounterSettings();
         _counters.BeforeStep();
+        double tBefore = sim.SimTime;
+        _mutations++;
         long t0 = Stopwatch.GetTimestamp();
         try
         {
@@ -773,8 +984,9 @@ public sealed class SimSession : IDisposable
         {
             _lastStepWall = Stopwatch.GetElapsedTime(t0).TotalSeconds;
             _counters.AfterStep(_lastStepWall, SafeSimTime(sim));
+            _journal.AddStep(dt, tBefore, WallSinceLoad);
         }
-        RecordAudit();
+        AutoAudit();
         NoteStep(sim, dt);
         bool after = HasActiveEvent(sim.Events);
         double tail = RecordAfterEventsS;
@@ -817,10 +1029,50 @@ public sealed class SimSession : IDisposable
         try { return sim.SimTime; } catch { return double.NaN; }
     }
 
+    /// <summary>Scan the audit now and log the sample. Sim thread.</summary>
     private void RecordAudit()
     {
+        long t0 = Stopwatch.GetTimestamp();
         var a = RequireSim().ReadAudit();
+        Volatile.Write(ref _auditCostS, Stopwatch.GetElapsedTime(t0).TotalSeconds);
+        Interlocked.Increment(ref _auditScans);
+        _lastAudit = a;
+        _lastAuditMutation = _mutations;
+        _lastAuditWallS = _clock.Elapsed.TotalSeconds;
+        _auditOwed = false;
         lock (_auditLock) _auditLog.Add(a);
+    }
+
+    /// <summary>
+    /// The sample after a step or brush batch: always, unless playing with <see cref="AuditIntervalWhilePlayingS"/> set and
+    /// the last scan was less than that long ago (then it is owed, and taken when play stops). Sim thread.
+    /// </summary>
+    private void AutoAudit()
+    {
+        double interval = AuditIntervalWhilePlayingS;
+        bool auto = _playing || _playToEnd;
+        if (interval > 0 && auto && _clock.Elapsed.TotalSeconds - _lastAuditWallS < interval)
+        {
+            _auditOwed = true;
+            Interlocked.Increment(ref _auditSkipped);
+            return;
+        }
+        RecordAudit();
+    }
+
+    /// <summary>The audit as of now: the last sample if nothing changed since, else a new scan (logged). Sim thread.</summary>
+    private AuditTotals CurrentAudit()
+    {
+        if (_lastAuditMutation == _mutations) return _lastAudit;
+        RecordAudit();
+        return _lastAudit;
+    }
+
+    /// <summary>The audit a snapshot shows: current, except while playing with the interval set (then the last sample, which carries its own sim time).</summary>
+    private AuditTotals PublishAudit()
+    {
+        bool throttled = AuditIntervalWhilePlayingS > 0 && (_playing || _playToEnd) && _lastAuditMutation >= 0;
+        return throttled ? _lastAudit : CurrentAudit();
     }
 
     private void DoSwitchModel(ModelEntry entry, string? keepSceneKey)
@@ -897,6 +1149,11 @@ public sealed class SimSession : IDisposable
         _scenarioJson = null;
         _eventSteps.Clear(); // event ids start again in a fresh scene
         _recordTailUntil = double.NegativeInfinity;
+        _loadWallS = _clock.Elapsed.TotalSeconds;
+        _journal.Reset(_model?.Entry.Name, _sceneKey, sim.CurrentSceneId, null, _model?.Options.ActiveLabel, sim.Grid);
+        _journalWasPlaying = false;
+        _mutations++;
+        _auditOwed = false;
         RecordAudit();
         if (sim.SuggestedDt > 0) StepDt = sim.SuggestedDt;
         _status = report != null ? $"Scene loaded: {report}." : $"Scene '{_sceneKey}' loaded.";
@@ -921,10 +1178,15 @@ public sealed class SimSession : IDisposable
             var infos = new Dictionary<OverlayKind, OverlayInfo>();
             foreach (var k in supported) infos[k] = sim.DescribeOverlay(k);
 
+            long pt0 = Stopwatch.GetTimestamp();
             var mat = new float[Math.Max(0, g.CellCount)];
             if (!sim.ReadOverlay(OverlayKind.Material, mat)) Array.Fill(mat, 0f);
-            // Mass by material for the Audit panel (throttled inside the tracker; it reads the Density overlay itself).
-            var materialMass = _materialMass.Update(sim, mat, g, sim.ReadAudit(), _loadGeneration, sim.Materials);
+            long pt1 = Stopwatch.GetTimestamp();
+            // Mass by material for the Audit panel (throttled inside the tracker; it reads the Density overlay itself, and
+            // the audit only when it recomputes). The audit is the last sample when nothing changed since (no re-scan).
+            var audit = PublishAudit();
+            var materialMass = _materialMass.Update(sim, mat, g, CurrentAudit, _loadGeneration, sim.Materials);
+            long pt2 = Stopwatch.GetTimestamp();
             var kind = (OverlayKind)_overlay;
             float[]? field;
             float[]? gasP = null, gasD = null, gasT = null;
@@ -947,11 +1209,13 @@ public sealed class SimSession : IDisposable
                 field = new float[mat.Length];
                 if (!sim.ReadOverlay(kind, field)) field = null;
             }
+            long pt3 = Stopwatch.GetTimestamp();
             var rects = new List<DebugRect>();
             sim.ReadDebugRects(rects);
             var events = sim.Events.ToArray();
             var metrics = new Dictionary<string, double>();
             sim.ReadMetrics(metrics);
+            long pt4 = Stopwatch.GetTimestamp();
             var bodies = new List<BodyState>();
             if (!sim.ReadBodies(bodies)) bodies.Clear();
             var health = new List<ComponentHealth>();
@@ -982,6 +1246,8 @@ public sealed class SimSession : IDisposable
                 frame = _frameCache;
             }
 
+            static double Ms(long a, long b) => (b - a) * 1000.0 / Stopwatch.Frequency;
+            _publishParts = new PublishParts(Ms(pt0, pt1), Ms(pt1, pt2), Ms(pt2, pt3), Ms(pt3, pt4), Ms(pt0, Stopwatch.GetTimestamp()));
             Volatile.Write(ref _snapshot, new SimSnapshot
             {
                 Version = ++_version,
@@ -1006,7 +1272,7 @@ public sealed class SimSession : IDisposable
                 TemperatureField = gasT,
                 Rects = rects,
                 Events = events,
-                Audit = sim.ReadAudit(),
+                Audit = audit,
                 MaterialMass = materialMass,
                 Metrics = metrics,
                 Bodies = bodies,

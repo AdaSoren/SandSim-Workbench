@@ -68,15 +68,48 @@ public partial class SimWindow
             if (l.IsCompletedSuccessfully) OpenPackage(l.Result, _pkgLoadPath!);
             else _pkgMessage = "Load failed: " + l.Exception?.GetBaseException().Message;
         }
+        if (_pkgReplay is { IsCompleted: true } r)
+        {
+            _pkgReplay = null;
+            _pkgMessage = r.IsCompletedSuccessfully ? r.Result : "Replay failed: " + r.Exception?.GetBaseException().Message;
+        }
     }
 
-    private bool PackageBusy => _pkgSave is { IsCompleted: false } || _pkgLoad is { IsCompleted: false };
+    private Task<string>? _pkgReplay;
+
+    private bool PackageBusy => _pkgSave is { IsCompleted: false } || _pkgLoad is { IsCompleted: false } || _pkgReplay is { IsCompleted: false };
+
+    /// <summary>
+    /// Close the open package and play its journal into the live sim (model, scene, then every step, brush stamp and
+    /// launch in order), then compare the end state with the package's final state. Pause stops it.
+    /// </summary>
+    private void StartReplayPackage()
+    {
+        if (_pkg?.Journal is not { } journal) return;
+        var final = _pkg.FinalFrame;
+        string name = Path.GetFileName(_pkgFile) ?? "package";
+        ClosePackage();
+        _pkgMessage = $"Replaying {name}: {journal.Summary()} ... (Pause stops it)";
+        _pkgReplay = Task.Run(async () =>
+        {
+            var res = await _session.Replay(journal).ConfigureAwait(false);
+            string check = "";
+            if (final != null && res.Ok)
+            {
+                var now = await _session.CaptureState().ConfigureAwait(false);
+                var diffs = SimPackage.Compare(new[] { final }, new[] { now.Frame }, 3);
+                check = diffs.Count == 0 ? " The end state matches the package's final state bit for bit." : " The end state DIFFERS from the package's: " + string.Join("; ", diffs);
+            }
+            return $"Replay of {name} {(res.Ok ? "done" : "stopped")}: {res.Steps} steps, {res.Stamps} brush stamps, {res.Launches} launches to t = {res.SimTimeS:G6} s " +
+                   $"in {res.WallS:F1} s.{check}{(res.Notes.Count > 0 ? " Notes: " + string.Join("; ", res.Notes) : "")}";
+        });
+    }
 
     /// <summary>Save the live recording (never a loaded package's) with the Animation window's spec and the last export's videos.</summary>
     private void StartSavePackage()
     {
         if (ViewingPackage) { _pkgMessage = "Close the package first: Save package saves the live recording."; return; }
-        if (_session.Timeline.Published.Length == 0) { _pkgMessage = "Nothing recorded yet: launch an event and Play to end of event first."; return; }
+        if (!_sim.HasSim) { _pkgMessage = "No sim loaded."; return; }
         string path = _pkgPath.Trim();
         if (path.Length == 0) return;
         if (!path.EndsWith(SimPackage.Extension, StringComparison.OrdinalIgnoreCase)) path += SimPackage.Extension;
@@ -90,13 +123,20 @@ public partial class SimWindow
             if (ex.Mp4Path != null && File.Exists(ex.Mp4Path)) attach.Add((Path.GetFileName(ex.Mp4Path), ex.Mp4Path));
             if (ex.GifPath != null && File.Exists(ex.GifPath)) attach.Add((Path.GetFileName(ex.GifPath), ex.GifPath));
         }
-        var pkg = SimPackage.FromSession(_session, spec, attach, _stepDt);
-        _pkgMessage = $"Saving {pkg.Frames.Count} frames to {path} ...";
-        _pkgSave = Task.Run(() =>
+        double stepDt = _stepDt;
+        _pkgMessage = $"Saving to {path} (waiting for the sim thread to capture the state) ...";
+        // The live state and the journal are captured together on the sim thread (queued behind running work), the
+        // timeline and setup are read here, and the file is written on a worker.
+        var capture = _session.CaptureState();
+        _pkgSave = Task.Run(async () =>
         {
+            var state = await capture.ConfigureAwait(false);
+            var pkg = SimPackage.FromSession(_session, spec, attach, stepDt, state: state);
             pkg.Save(path);
             long size = new FileInfo(path).Length;
-            return $"Saved {path} ({size / (1024.0 * 1024.0):0.0} MB): {pkg.Frames.Count} frames{(spec != null ? ", animation spec" : "")}{(attach.Count > 0 ? ", " + string.Join(", ", attach.Select(a => a.Item1)) : "")}.";
+            string journal = pkg.Journal != null ? $", journal ({pkg.Journal.Summary()})" : "";
+            return $"Saved {path} ({size / (1024.0 * 1024.0):0.0} MB): {pkg.Frames.Count} frames, final state at t = {state.Frame.SimTime:G6} s{journal}" +
+                   $"{(spec != null ? ", animation spec" : "")}{(attach.Count > 0 ? ", " + string.Join(", ", attach.Select(a => a.Item1)) : "")}.";
         });
     }
 
@@ -112,7 +152,8 @@ public partial class SimWindow
     private void OpenPackage(SimPackage pkg, string path)
     {
         _pkg = pkg;
-        _pkgFrames = pkg.Frames as TimelineFrame[] ?? pkg.Frames.ToArray();
+        // A session with no event recording (e.g. painting and Play only) shows its final state as its one frame.
+        _pkgFrames = pkg.Frames.Count == 0 && pkg.FinalFrame != null ? new[] { pkg.FinalFrame } : pkg.Frames as TimelineFrame[] ?? pkg.Frames.ToArray();
         _pkgFile = path;
         _pkgPhases = null;
         _phaseTracker.Reset();
@@ -200,7 +241,18 @@ public partial class SimWindow
                                $"event frame step {m.Settings.EventFrameStepS * 1000:G4} ms, approach {m.Settings.ApproachCellsPerFrame:G3} cells/frame, impact span {(m.Settings.ImpactFineSpanS is double isp ? $"{isp * 1e3:G3} ms" : "n/a (older package)")}{(m.Settings.AdaptiveStep ? $", adaptive {m.Settings.AdaptiveFineStepS * 1000:G3} ms" : "")}");
             foreach (var l in m.Launches)
                 ImGui.TextDisabled($"Launch: event {l.EventId} {l.Kind} '{l.Name}' at t = {l.SimTimeS:G6} s");
-            if (!string.IsNullOrWhiteSpace(m.Note)) ImGui.TextDisabled("Note: " + m.Note);
+            if (!string.IsNullOrWhiteSpace(m.Note)) PlainTextDisabled("Note: " + m.Note);
+            if (p.Journal != null)
+            {
+                PlainTextDisabled("Journal: " + p.Journal.Summary() + (p.FinalFrame != null ? $"; final state at t = {p.FinalFrame.SimTime:G6} s" : ""));
+                ImGui.BeginDisabled(PackageBusy);
+                if (ImGui.SmallButton("Replay in live sim")) StartReplayPackage();
+                ImGui.EndDisabled();
+                if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                    PlainTooltip("Close the package and play its journal into the live sim: load the recorded model and scene, then apply every\n" +
+                                 "step, brush stamp (Paint, Heat, Erase, Spark) and launch in the recorded order with the recorded step sizes.\n" +
+                                 "The end state is compared with the package's final state. Pause stops the replay. The current live state is replaced.");
+            }
             if (_session.Snapshot.Model?.Name is { } live && m.Model != null && !string.Equals(live, m.Model, StringComparison.OrdinalIgnoreCase))
                 ImGui.TextDisabled($"(The live sim is running {live}; tooltips' units come from it.)");
         }

@@ -223,7 +223,16 @@ public sealed partial class SimWindow
         }
     }
 
-    private void ApplySpark(int x, int y) => _session.Paint(PaintOp.Spark(x, y, _sparkRadius, _sparkK));
+    // Stroke number for the session journal: the stamps of one mouse drag share it (a new press starts the next one).
+    private int _strokeId;
+
+    private int StrokeFor()
+    {
+        if (_lastBrushCell == null || ImGui.IsMouseClicked(ImGuiMouseButton.Left)) _strokeId++;
+        return _strokeId;
+    }
+
+    private void ApplySpark(int x, int y) => _session.Paint(PaintOp.Spark(x, y, _sparkRadius, _sparkK), StrokeFor());
 
     /// <summary>One stroke of the Paint, Heat or Erase tool at cell (x, y).</summary>
     private void ApplyBrush(int x, int y)
@@ -235,6 +244,6 @@ public sealed partial class SimWindow
             Tool.Erase => PaintOp.Vacuum(x, y, _brushRadius),
             _ => throw new InvalidOperationException($"{_tool} is not a brush tool"),
         };
-        _session.Paint(op); // queued, and batched with the strokes around it; the audit sample arrives with the next snapshot
+        _session.Paint(op, StrokeFor()); // queued, and batched with the strokes around it; the audit sample arrives with the next snapshot
     }
 }

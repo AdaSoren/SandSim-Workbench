@@ -19,7 +19,7 @@ using SandSim.Workbench;
 
 if (args.Length == 0 || args[0] is "-h" or "--help" or "help")
 {
-    Console.WriteLine("Usage:\n  SandSim.Runner run <scenario.json> [--out DIR] [--model NAME] [--fail-on-audit] [--counters [--counter-scope process|sim-thread]]\n  SandSim.Runner bench <scenario.json> [--scene S] [--model NAME] [--runs N] [--warmup N] [--seed N] [--threads N|off] [--parallel N] [--battle N] [--out DIR]\n  SandSim.Runner list\n  SandSim.Runner views [--model NAME] [--scene S] [--steps N] [--dt S] [--out DIR]   PNGs of the material, pressure, Game and Phase views\n  SandSim.Runner smoke [--model NAME] [--steps N]\n  SandSim.Runner hold --model NAME --scene S [--seconds T] [--dt S] [--every S] [--wall-cap S] [--region NAME=x0,y0,x1,y1]... [--metric KEY]... [--png DIR [--crop x0,y0,x1,y1] [--crop-scale N]]   scene at rest: gas kept per region (metres), solid cells moved, step time, memory\n  SandSim.Runner anim --model NAME (--scene S | --scenario FILE) [--spec anim.json] [--out DIR] [--name N] [--width W --height H --fps 30|60] [--target S] [--max-sim S] [--wall-cap S] [--fine S --fine-span S | --no-adaptive] [--budget N] [--mem-mb MB] [--after S] [--overlay K] [--gif] [--stills 0.2,0.5] [--preset auto|mover|constant] [--ref-speed M/S] [--still M/S] [--ramp VIDEO_S] [--mover-source auto|speed|bodies|displacement] [--mover-mapping log|inverse] [--interp blend|hold|nearest] [--ab mapping|interp] [--stills-sim S,S]\n  SandSim.Runner pack make --model NAME --scene S --launch spec.json [--scenario FILE] [--out file.sandpack] [--anim anim.json] [--attach video.mp4] [--max-sim S] [--wall-cap S] [--frame-step S] [--fine S --fine-span S] [--after S] [--budget N] [--mem-mb MB] [--note TEXT] [--png DIR] [--overlays K,K] [--scale N] [--approach-cells N] [--impact-span S (0 = off)] [--impact-ease F]\n  SandSim.Runner pack info <file.sandpack>\n  SandSim.Runner pack export <file.sandpack> [--out DIR] [--overlays material,temperature,damage,speed] [--frames all|harness|ends|0,5,-1|3..9] [--scale N]\n  SandSim.Runner pack diff <a.sandpack> <b.sandpack>\n  SandSim.Runner pack sheet --pkg LABEL=a.sandpack [--pkg LABEL=b.sandpack] --times-us 64,72,120 [--overlay material] [--crop x0,y0,x1,y1] [--cell PX] --out sheet.png\n  SandSim.Runner example projectile|laser|blast|scenario\n\n--harness is accepted as an alias of --model. Models: stub plus models/*/model.json.\nAny command also takes " + SimOptions.ArgsHelp + ".");
+    Console.WriteLine("Usage:\n  SandSim.Runner run <scenario.json> [--out DIR] [--model NAME] [--fail-on-audit] [--counters [--counter-scope process|sim-thread]]\n  SandSim.Runner bench <scenario.json> [--scene S] [--model NAME] [--runs N] [--warmup N] [--seed N] [--threads N|off] [--parallel N] [--battle N] [--out DIR]\n  SandSim.Runner list\n  SandSim.Runner views [--model NAME] [--scene S] [--steps N] [--dt S] [--out DIR]   PNGs of the material, pressure, Game and Phase views\n  SandSim.Runner smoke [--model NAME] [--steps N]\n  SandSim.Runner hold --model NAME --scene S [--seconds T] [--dt S] [--every S] [--wall-cap S] [--region NAME=x0,y0,x1,y1]... [--metric KEY]... [--png DIR [--crop x0,y0,x1,y1] [--crop-scale N]]   scene at rest: gas kept per region (metres), solid cells moved, step time, memory\n  SandSim.Runner anim --model NAME (--scene S | --scenario FILE) [--spec anim.json] [--out DIR] [--name N] [--width W --height H --fps 30|60] [--target S] [--max-sim S] [--wall-cap S] [--fine S --fine-span S | --no-adaptive] [--budget N] [--mem-mb MB] [--after S] [--overlay K] [--gif] [--stills 0.2,0.5] [--preset auto|mover|constant] [--ref-speed M/S] [--still M/S] [--ramp VIDEO_S] [--mover-source auto|speed|bodies|displacement] [--mover-mapping log|inverse] [--interp blend|hold|nearest] [--ab mapping|interp] [--stills-sim S,S]\n  SandSim.Runner pack make --model NAME --scene S --launch spec.json [--scenario FILE] [--out file.sandpack] [--anim anim.json] [--attach video.mp4] [--max-sim S] [--wall-cap S] [--frame-step S] [--fine S --fine-span S] [--after S] [--budget N] [--mem-mb MB] [--note TEXT] [--png DIR] [--overlays K,K] [--scale N] [--approach-cells N] [--impact-span S (0 = off)] [--impact-ease F]\n  SandSim.Runner pack info <file.sandpack> [--journal]\n  SandSim.Runner pack replay <file.sandpack> [--model NAME] [--out replayed.sandpack] [--png DIR] [--overlays K,K] [--scale N]   replay the session journal (steps, brush strokes, launches) and compare the end state with the package\n  SandSim.Runner pack export <file.sandpack> [--out DIR] [--overlays material,temperature,damage,speed] [--frames all|harness|ends|0,5,-1|3..9] [--scale N]\n  SandSim.Runner pack diff <a.sandpack> <b.sandpack>\n  SandSim.Runner pack sheet --pkg LABEL=a.sandpack [--pkg LABEL=b.sandpack] --times-us 64,72,120 [--overlay material] [--crop x0,y0,x1,y1] [--cell PX] --out sheet.png\n  SandSim.Runner example projectile|laser|blast|scenario\n\n--harness is accepted as an alias of --model. Models: stub plus models/*/model.json.\nAny command also takes " + SimOptions.ArgsHelp + ".");
     return 0;
 }
 
@@ -277,8 +277,15 @@ switch (args[0])
                 return PackCommand.Make(catalog, neutral, o, Console.Out);
             }
             case "info":
-                if (args.Length < 3) { Console.Error.WriteLine("pack info <file.sandpack>"); return 1; }
-                return PackCommand.Info(args[2], Console.Out);
+                if (args.Length < 3) { Console.Error.WriteLine("pack info <file.sandpack> [--journal]"); return 1; }
+                return PackCommand.Info(args[2], Console.Out, listJournal: args.Contains("--journal"));
+            case "replay":
+            {
+                // pack replay <file> [--model NAME] [--out replayed.sandpack] [--png DIR] [--overlays K,K] [--scale N]
+                if (args.Length < 3) { Console.Error.WriteLine("pack replay <file.sandpack> [--model NAME] [--out replayed.sandpack] [--png DIR] [--overlays material,temperature] [--scale N]"); return 1; }
+                return PackCommand.Replay(catalog, neutral, args[2], Opt("--model", "--harness"), Opt("--out"), Opt("--png"), Overlays(Opt("--overlays")),
+                    int.TryParse(Opt("--scale"), out int rsc) ? rsc : 1, Console.Out);
+            }
             case "export":
             {
                 if (args.Length < 3) { Console.Error.WriteLine("pack export <file.sandpack> --out DIR [--overlays material,temperature,game,phase,...] [--gas heat|brightness|alpha[,...]] [--frames all|harness|ends|0,5,-1|3..9] [--scale N]"); return 1; }
@@ -350,7 +357,7 @@ switch (args[0])
                 return d.Count == 0 ? 0 : 5;
             }
             default:
-                Console.Error.WriteLine("pack make|info|export|diff (see --help)");
+                Console.Error.WriteLine("pack make|info|replay|export|diff (see --help)");
                 return 1;
         }
     }

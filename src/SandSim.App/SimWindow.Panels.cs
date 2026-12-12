@@ -251,8 +251,34 @@ public sealed partial class SimWindow
         DrawSeries("Energy - (E0 + injected) [J]", w, 60, i => samples[i].UnexplainedEnergyJ, i => samples[i].EnergyGainFlag, samples.Count);
         DrawSeries("Mass drift [kg]", w, 40, i => samples[i].MassDriftKg, i => samples[i].MassDriftFlag, samples.Count);
         if (ImGui.SmallButton("Clear graph")) { _audit.Reset(); _audit.Record(_sim.Audit); }
+        ImGui.SameLine();
+        if (ImGui.SmallButton("Refresh")) _ = _session.RefreshAudit();
+        if (ImGui.IsItemHovered()) PlainTooltip("Scan the audit now (queued behind the running step).");
+        DrawAuditThrottle(last.Totals.SimTimeS);
         DrawMaterialMassTable();
         ImGui.End();
+    }
+
+    // Audit sampling while playing (SimSession.AuditIntervalWhilePlayingS). On by default in the app: the scan reads the
+    // whole grid (tens of ms on planet-city), which was taken after every step.
+    private bool _auditThrottle = true;
+    private float _auditIntervalS = 0.5f;
+
+    private void DrawAuditThrottle(double lastSampleSimS)
+    {
+        ImGui.Checkbox("Scan at most every", ref _auditThrottle);
+        if (ImGui.IsItemHovered())
+            PlainTooltip("While playing, scan the audit (a pass over the whole grid) at most this often in wall time instead of after every step.\n" +
+                         "A scan is always taken when play stops, after single steps, launches and scene loads, and on Refresh.\n" +
+                         "The totals are cumulative, so nothing is lost between scans: the graph just has fewer points.\n" +
+                         "Off = a scan after every step and brush batch (the runner and the tests always do that).");
+        ImGui.SameLine();
+        ImGui.SetNextItemWidth(70);
+        ImGui.DragFloat("s while playing##auditint", ref _auditIntervalS, 0.05f, 0.05f, 10f, "%.2f");
+        _auditIntervalS = Math.Clamp(_auditIntervalS, 0.05f, 10f);
+        _session.AuditIntervalWhilePlayingS = _auditThrottle ? _auditIntervalS : 0;
+        var (scans, skipped) = _session.AuditCounts;
+        PlainTextDisabled(FormattableString.Invariant($"scan {_session.LastAuditCostS * 1e3:F1} ms; {scans} scans, {skipped} skipped; last at t = {lastSampleSimS:G6} s"));
     }
 
     /// <summary>
@@ -279,34 +305,31 @@ public sealed partial class SimWindow
             ImGui.TableSetupColumn("change %");
             ImGui.TableSetupScrollFreeze(0, 1);
             ImGui.TableHeadersRow();
+            // Every cell goes through TextUnformatted (PlainText*): the "%" cells were read as printf directives and
+            // printed stray memory over the table. The strings come from MaterialMassText (tested).
             foreach (var row in r.Rows)
             {
+                var cells = MaterialMassText.Row(row);
                 ImGui.TableNextRow();
-                ImGui.TableNextColumn(); ImGui.Text(row.Name);
-                ImGui.TableNextColumn(); ImGui.Text($"{row.AtLoadKg:G5}");
-                ImGui.TableNextColumn(); ImGui.Text($"{row.NowKg:G5}");
+                ImGui.TableNextColumn(); PlainText(cells.Name);
+                ImGui.TableNextColumn(); PlainText(cells.AtLoad);
+                ImGui.TableNextColumn(); PlainText(cells.Now);
                 ImGui.TableNextColumn();
-                double d = row.ChangeKg;
-                if (Math.Abs(d) > 1e-9 * Math.Max(1, Math.Abs(row.AtLoadKg)))
-                    ImGui.TextColored(d > 0 ? new Vector4(1f, 0.8f, 0.35f, 1f) : new Vector4(0.6f, 0.8f, 1f, 1f), $"{d:+0.####;-0.####;0}");
+                if (cells.ChangeSign != 0)
+                    PlainTextColored(cells.ChangeSign > 0 ? new Vector4(1f, 0.8f, 0.35f, 1f) : new Vector4(0.6f, 0.8f, 1f, 1f), cells.Change);
                 else
-                    ImGui.TextDisabled("0");
+                    PlainTextDisabled(cells.Change);
                 ImGui.TableNextColumn();
-                if (double.IsNaN(row.ChangePercent))
-                    ImGui.TextDisabled(row.NowKg > 0 ? "new" : "");
-                else if (Math.Abs(row.ChangePercent) >= 0.005)
-                    ImGui.Text($"{row.ChangePercent:+0.##;-0.##;0}%");
-                else
-                    ImGui.TextDisabled("0%");
+                if (cells.PercentDim) PlainTextDisabled(cells.Percent);
+                else PlainText(cells.Percent);
             }
             ImGui.EndTable();
         }
-        ImGui.Text($"View-grid sum {r.GridTotalNowKg:G6} kg   audit total {r.AuditMassNowKg:G6} kg");
-        double cov = r.CoverageNow;
-        if (double.IsFinite(cov) && Math.Abs(cov - 1) > 0.005)
-            ImGui.TextColored(new Vector4(1f, 0.7f, 0.3f, 1f), $"View grid accounts for {cov * 100:0.#}% of the audit total (rest is off the view grid or not drawn into it).");
+        PlainText(FormattableString.Invariant($"View-grid sum {r.GridTotalNowKg:G6} kg   audit total {r.AuditMassNowKg:G6} kg"));
+        if (MaterialMassText.CoverageWarning(r) is { } warn)
+            PlainTextColored(new Vector4(1f, 0.7f, 0.3f, 1f), warn);
         string depth = double.IsFinite(r.SlabDepthM) ? $"slab depth {r.SlabDepthM:G3} m (calibrated at load)" : "slab depth unknown";
-        ImGui.TextDisabled($"{depth}; t = {r.SimTimeS:G4} s");
+        PlainTextDisabled($"{depth}; t = {r.SimTimeS:G4} s");
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip("Each view cell's mass = Density overlay × cell area × slab depth, counted under the material the model shows for that cell.\n" +
                              "Gas or spray sharing a cell with another material is counted as that cell's material.\n" +

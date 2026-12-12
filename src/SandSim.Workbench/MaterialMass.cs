@@ -51,6 +51,37 @@ public sealed record MaterialMassReport
     public double CoverageNow => AuditMassNowKg > 0 ? GridTotalNowKg / AuditMassNowKg : double.NaN;
 }
 
+/// <summary>
+/// The Audit panel's "Mass by material" cells as plain strings. They are drawn with ImGui.TextUnformatted: the printf-
+/// style ImGui.Text read the "%" of "+1.5%" and "...% of the audit" as format directives and printed stray memory over
+/// the table (the garbled rows Jon saw).
+/// </summary>
+public static class MaterialMassText
+{
+    public readonly record struct Cells(string Name, string AtLoad, string Now, string Change, int ChangeSign, string Percent, bool PercentDim);
+
+    public static Cells Row(MaterialMassRow row)
+    {
+        var ci = System.Globalization.CultureInfo.InvariantCulture;
+        double d = row.ChangeKg;
+        bool changed = Math.Abs(d) > 1e-9 * Math.Max(1, Math.Abs(row.AtLoadKg));
+        string change = changed ? d.ToString("+0.####;-0.####;0", ci) : "0";
+        string pct; bool dim;
+        if (double.IsNaN(row.ChangePercent)) { pct = row.NowKg > 0 ? "new" : ""; dim = true; }
+        else if (Math.Abs(row.ChangePercent) >= 0.005) { pct = row.ChangePercent.ToString("+0.##;-0.##;0", ci) + "%"; dim = false; }
+        else { pct = "0%"; dim = true; }
+        return new Cells(row.Name, row.AtLoadKg.ToString("G5", ci), row.NowKg.ToString("G5", ci), change, changed ? Math.Sign(d) : 0, pct, dim);
+    }
+
+    /// <summary>The line under the table when the view grid holds noticeably more or less than the audit total, else null.</summary>
+    public static string? CoverageWarning(MaterialMassReport r)
+    {
+        double cov = r.CoverageNow;
+        if (!double.IsFinite(cov) || Math.Abs(cov - 1) <= 0.005) return null;
+        return FormattableString.Invariant($"View grid accounts for {cov * 100:0.#}% of the audit total (rest is off the view grid or not drawn into it).");
+    }
+}
+
 /// <summary>Computes <see cref="MaterialMassReport"/>s and keeps the per-load baseline. Sim thread only.</summary>
 public sealed class MaterialMassTracker
 {
@@ -74,7 +105,11 @@ public sealed class MaterialMassTracker
     /// Update from the live harness. <paramref name="material"/> is the Material overlay already read for this
     /// snapshot. Returns the latest report (recomputed or the previous one if throttled).
     /// </summary>
-    public MaterialMassReport Update(ISimHarness sim, float[] material, GridInfo grid, AuditTotals audit, int loadGeneration, IReadOnlyList<MaterialInfo> materials)
+    public MaterialMassReport Update(ISimHarness sim, float[] material, GridInfo grid, AuditTotals audit, int loadGeneration, IReadOnlyList<MaterialInfo> materials) =>
+        Update(sim, material, grid, () => audit, loadGeneration, materials);
+
+    /// <summary>As above; <paramref name="audit"/> is called only when the report is recomputed (it may scan the whole grid).</summary>
+    public MaterialMassReport Update(ISimHarness sim, float[] material, GridInfo grid, Func<AuditTotals> audit, int loadGeneration, IReadOnlyList<MaterialInfo> materials)
     {
         bool newLoad = loadGeneration != _generation;
         double now = _clock.Elapsed.TotalSeconds;
@@ -82,6 +117,11 @@ public sealed class MaterialMassTracker
             return _last;
         if (!newLoad && !_baselineTaken)
             return _last; // density unsupported for this load; don't keep retrying
+        return Compute(sim, material, grid, audit(), loadGeneration, materials, newLoad, now);
+    }
+
+    private MaterialMassReport Compute(ISimHarness sim, float[] material, GridInfo grid, AuditTotals audit, int loadGeneration, IReadOnlyList<MaterialInfo> materials, bool newLoad, double now)
+    {
 
         int n = Math.Max(0, grid.CellCount);
         if (material.Length < n) n = material.Length;

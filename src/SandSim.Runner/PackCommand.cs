@@ -153,11 +153,19 @@ public static class PackCommand
         return code;
     }
 
-    public static int Info(string path, TextWriter log)
+    public static int Info(string path, TextWriter log, bool listJournal = false)
     {
         var pkg = SimPackage.Load(path);
         log.WriteLine($"{Path.GetFullPath(path)}: {new FileInfo(path).Length / (1024.0 * 1024.0):F2} MB");
         PrintInfo(pkg.Manifest, pkg.Frames, log);
+        if (pkg.FinalFrame is { } fin) log.WriteLine($"final state: t {fin.SimTime:R} s, overlays {string.Join(", ", fin.Snapshot.Overlays.Keys)}");
+        if (pkg.Journal is { } j)
+        {
+            log.WriteLine($"journal: {j.Summary()}; model {j.Model}, scene {j.SceneKey} ({j.SceneId}){(j.ScenarioJson != null ? ", with a scenario" : "")}, sim options {j.ModelOptions ?? "?"}");
+            if (listJournal) foreach (var e in j.Entries) log.WriteLine("  " + DescribeEntry(e));
+            else log.WriteLine("  (--journal lists every entry)");
+        }
+        else log.WriteLine("journal: none (package saved before journals, or nothing was done)");
         if (pkg.SceneJson != null)
         {
             try { log.WriteLine(SandSim.Workbench.GravityText.Describe(SceneSpec.Parse(pkg.SceneJson).Gravity)); }
@@ -165,6 +173,74 @@ public static class PackCommand
         }
         if (pkg.Animation is { } a) log.WriteLine($"animation: '{a.Name}' preset {a.Preset}, {a.Keys.Count} keys, {a.Render.Width}x{a.Render.Height} @ {a.Render.Fps} fps");
         return 0;
+    }
+
+    public static string DescribeEntry(JournalEntry e) => e.Kind switch
+    {
+        JournalKind.Step => FormattableString.Invariant($"[{e.Seq,5}] t {e.SimTimeS,12:G8} step #{e.StepIndex}: {e.Count} x dt {e.DtS:R} s"),
+        JournalKind.Brush => FormattableString.Invariant($"[{e.Seq,5}] t {e.SimTimeS,12:G8} {e.Tool} stroke {e.Stroke} at cell ({e.X}, {e.Y}) = ({e.XM:G6}, {e.YM:G6}) m, r {e.RadiusCells}") +
+                             (e.Tool == BrushTool.Paint ? FormattableString.Invariant($", {e.Material ?? "?"} (id {e.MaterialId}) {e.Placement}{(e.Resolved is { } r ? " -> " + r : "")}{(e.Placement == PaintPlacement.Dust || e.Resolved == PaintPlacement.Dust ? $", dust {e.DustKgM3:G4} kg/m3" : "")}") : "") +
+                             (e.Tool == BrushTool.Heat ? FormattableString.Invariant($", dT {e.HeatDeltaK:+0.###;-0.###} K") : "") +
+                             (e.Tool == BrushTool.Spark ? FormattableString.Invariant($", {e.SparkK:0} K") : "") + $"; {e.Cells} cells",
+        JournalKind.Launch => FormattableString.Invariant($"[{e.Seq,5}] t {e.SimTimeS,12:G8} launch event {e.EventId}: {e.SpecJson?.Length ?? 0} chars of spec"),
+        _ => FormattableString.Invariant($"[{e.Seq,5}] t {e.SimTimeS,12:G8} {e.Kind} (wall {e.WallS:F1} s)"),
+    };
+
+    /// <summary>
+    /// <c>pack replay</c>: load the package's model and scene in a fresh session, play the journal back (steps, brush
+    /// stamps, launches in order, recorded dts), compare the end state with the package's final state bit for bit, and
+    /// optionally save the replay as a package and PNGs of both end states. 0 = identical, 5 = different, 2 = the
+    /// replay failed, 3 = no journal.
+    /// </summary>
+    public static int Replay(ModelCatalog catalog, IReadOnlyList<WorkbenchScene> neutral, string path, string? model, string? outPath, string? pngDir,
+        IReadOnlyList<OverlayKind> overlays, int scale, TextWriter log)
+    {
+        var pkg = SimPackage.Load(path);
+        if (pkg.Journal is not { } j) { log.WriteLine($"{path}: no journal to replay (older package, or nothing was done in the session)."); return 3; }
+        if (model != null) j.Model = model;
+        log.WriteLine($"replaying {Path.GetFileName(path)}: {j.Summary()}; model {j.Model}, scene {j.SceneKey}, recorded with sim options {j.ModelOptions ?? "?"}");
+        using var s = new SimSession(catalog, neutral, RunnerHost.OfficialScenes());
+        var st = pkg.Manifest.Settings;
+        if (st.EventFrameStepS > 0) s.EventFrameStep = st.EventFrameStepS;
+        if (st.FrameBudget > 0) s.Timeline.FrameBudget = st.FrameBudget;
+        if (st.MemoryBudgetBytes > 0) s.Timeline.MemoryBudgetBytes = st.MemoryBudgetBytes;
+        s.ApproachCellsPerFrame = st.ApproachCellsPerFrame;
+        if (st.ImpactFineSpanS is double isp) s.ImpactFineSpanS = isp;
+        if (st.ImpactEaseFactor is double ie) s.ImpactEaseFactor = ie;
+        s.RecordAfterEventsS = st.RecordAfterEventsS;
+        if (st.RecordAfterEventsStepS > 0) s.RecordAfterEventsStepS = st.RecordAfterEventsStepS;
+        if (st.AdaptiveStep) s.AdaptiveStep = new AdaptiveFrameStep(true, st.AdaptiveFineStepS, st.AdaptiveFineSpanS);
+        var wall = Stopwatch.StartNew();
+        double lastNote = 0;
+        var r = s.Replay(j, msg => { if (wall.Elapsed.TotalSeconds - lastNote >= 5) { lastNote = wall.Elapsed.TotalSeconds; log.WriteLine($"  {wall.Elapsed.TotalSeconds,6:F0} s wall: {msg}"); } }).Result;
+        log.WriteLine(FormattableString.Invariant($"replay {(r.Ok ? "done" : "STOPPED")}: {r.Steps} steps, {r.Stamps} brush stamps, {r.Launches} launches to t = {r.SimTimeS:R} s in {r.WallS:F1} s wall"));
+        foreach (var n in r.Notes) log.WriteLine("  note: " + n);
+        if (!r.Ok) return 2;
+        var state = s.CaptureState().Result;
+        int code = 0;
+        if (pkg.FinalFrame is { } final)
+        {
+            var diffs = SimPackage.Compare(new[] { final }, new[] { state.Frame });
+            log.WriteLine(diffs.Count == 0
+                ? $"end state: identical to the package's final state (t {final.SimTime:R} s, {final.Snapshot.Overlays.Count} overlays bit for bit)"
+                : "end state: DIFFERENT from the package's final state:");
+            foreach (var d in diffs) log.WriteLine("  " + d);
+            if (diffs.Count > 0) code = 5;
+        }
+        else log.WriteLine("end state: the package has no final state to compare with.");
+        if (outPath != null)
+        {
+            var back = SimPackage.FromSession(s, note: $"replay of {Path.GetFileName(path)}", state: state);
+            back.Save(outPath);
+            log.WriteLine($"saved the replay to {Path.GetFullPath(outPath)} ({new FileInfo(outPath).Length / (1024.0 * 1024.0):F2} MB)");
+        }
+        if (pngDir != null)
+        {
+            var phases = PhasesFor(pkg, catalog);
+            ExportFrames(new[] { state.Frame }, s.Snapshot.Materials, Path.Combine(pngDir, "replayed"), overlays, null, scale, log, phases);
+            if (pkg.FinalFrame != null) ExportFrames(new[] { pkg.FinalFrame }, pkg.Materials, Path.Combine(pngDir, "recorded"), overlays, null, scale, log, phases);
+        }
+        return code;
     }
 
     private static void PrintInfo(PackageManifest m, IReadOnlyList<TimelineFrame> frames, TextWriter log)

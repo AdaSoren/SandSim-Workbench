@@ -62,6 +62,20 @@ public sealed partial class SimWindow
         ImGui.EndTooltip();
     }
 
+    // ImGui.Text / TextDisabled / TextColored / TextWrapped are printf-style too: a "%" in the text (a percentage, a file
+    // name) is read as a format directive and prints whatever is in memory (the garbled "Mass by material" table: "% of"
+    // became %o). Text that can hold a "%" goes through these.
+    private static void PlainText(string text) => ImGui.TextUnformatted(text);
+
+    private static void PlainTextColored(Vector4 colour, string text)
+    {
+        ImGui.PushStyleColor(ImGuiCol.Text, colour);
+        ImGui.TextUnformatted(text);
+        ImGui.PopStyleColor();
+    }
+
+    private static void PlainTextDisabled(string text) => PlainTextColored(ImGui.GetStyle().Colors[(int)ImGuiCol.TextDisabled], text);
+
     private void OptionTooltip(string name)
     {
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled) || _optForceTooltip == name)

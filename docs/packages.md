@@ -3,7 +3,9 @@
 A package is one file that holds a recorded event with everything needed to look at it again: the setup (model and
 its commit, scene, sim settings, launches), every Event timeline frame exactly as recorded, and the Animation window's
 spec plus any exported video. It answers "what did I fire, at what, with which build, and what did it look like"
-without re-running the sim (the sims can't replay; see the Event timeline notes).
+without re-running the sim. Since 13 Dec 2026 it also holds the **session journal**: everything done to the sim since
+its scene was loaded (every brush stamp, step and launch, in order), and the live state when it was saved. The journal
+can be replayed into a fresh scene, and the end state comes out the same bit for bit (see "Session journal and replay").
 
 ## In the app
 
@@ -13,14 +15,20 @@ without re-running the sim (the sims can't replay; see the Event timeline notes)
   - the setup (model, scene, settings and launches);
   - every frame in the timeline;
   - the Animation window's spec, if one has been set up (a preset was chosen or there are keys);
-  - the MP4/GIF from the last successful export, if there is one.
+  - the MP4/GIF from the last successful export, if there is one;
+  - the session journal (`journal.json`) and the live state at the moment of saving (`final/`).
 
-  Saving runs on a worker thread and only reads published state. The sim keeps running and is not paused.
+  Saving captures the live state and the journal together on the sim thread (queued behind the step that is running),
+  then writes on a worker thread. The sim keeps running and is not paused. A session with no event recording (painting
+  and Play only) can be saved too: the package then has no timeline frames, and Load shows its final state.
 - **Load package...** opens the file **read-only**:
   - The Event timeline shows the package's frames (scrub, Play, Step) and a pink `PACKAGE (read-only)` block. It lists the model with its commit and live/frozen, the scene and grid, when and by which workbench commit the package was saved, the frame-step settings, the launches, and the note.
   - The viewport shows the package's grid and materials (labelled `PACKAGE <file> (read-only)`).
   - If the package has an animation spec, the Animation window loads it and animates the package's frames. Export from there works as usual.
   - **Close package** returns to the live sim.
+  - **Replay in live sim** (packages with a journal) closes the package, loads its model and scene into the live sim and
+    replays the journal, then reports whether the end state matches the package's final state. Pause stops it. This
+    replaces the live state.
   - Loading never steps, loads, pauses or edits the live sim. Its own timeline is kept and comes back on Close. While a package is open, the recording settings (frame step, budget, Clear) are hidden because they belong to the live session.
 - **Animation window, bottom:** **Save package...** does the same as the timeline button and uses the timeline's path box. While a package is open, the button is replaced by a note.
 
@@ -36,8 +44,12 @@ SandSim.Runner pack make --model claude-code-v2 --scene ship-spaced --launch sho
     [--frame-step S] [--fine S --fine-span S] [--after S] [--budget N] [--mem-mb MB] \
     [--png DIR [--overlays material,temperature,damage,speed] [--scale 2]]
 
-# Manifest, settings, launches and the frame list
-SandSim.Runner pack info shot.sandpack
+# Manifest, settings, launches, the frame list and the journal summary (--journal lists every entry)
+SandSim.Runner pack info shot.sandpack [--journal]
+
+# Replay the session journal (steps, brush strokes, launches) into a fresh session and compare the end state with the
+# package's final state bit for bit. Exit code 0 = identical, 5 = different, 2 = replay failed, 3 = no journal.
+SandSim.Runner pack replay jon.sandpack [--model NAME] [--out replayed.sandpack] [--png DIR [--overlays material,temperature] [--scale 1]]
 
 # Are two recordings the same? (frame count, times, kinds, events, every overlay bit for bit)
 SandSim.Runner pack diff a.sandpack b.sandpack
@@ -80,8 +92,26 @@ A zip. Text is UTF-8 JSON with camelCase names and enums as strings. NaN and Inf
 | `frames/NNNNN/<overlay>.f32` | One overlay of one frame: float32 little-endian split into 4 byte planes (all low bytes, then all second bytes, ...), deflated. Bit-exact, NaN payloads included. |
 | `animation/animation.json` | The Animation window's spec (same JSON as Save spec). |
 | `animation/*.mp4`, `*.gif` | Exported videos, stored without recompression. |
+| `journal.json` | Since 13 Dec 2026. The session journal: header (`kind: "sandsim-session-journal"`, `format: 1`, `model`, `sceneKey`, `sceneId`, `scenarioJson`, `modelOptions`, `grid`), then `entries`, one per line, in the order the sim thread applied them. Each has `kind` (step, brush, launch, play, pause), `seq`, `stepIndex` (outer steps before it), `simTimeS`, `wallS`. Steps: `dtS` (the dt actually taken, bit-exact) and `count` (back-to-back steps of that dt). Brush stamps: `tool` (paint, heat, erase, spark), `stroke` (the stamps of one mouse drag share it), `paintKind`, cell `x`, `y` and world `xM`, `yM`, `radiusCells`, `materialId` and `material`, `placement` (auto, solid, loose, dust) and `resolved` (what Auto chose), `dustKgM3`, `heatDeltaK`, `sparkK`, `cells` changed. Launches: `eventId`, `specJson`. Play and pause are markers only. |
+| `final/index.json`, `final/<overlay>.f32` | Since 13 Dec 2026. The live state when the package was saved, as one frame (same encoding as `frames/`). A replay of the journal should end here. |
 
 The loader refuses files without the manifest, with a different `kind`, a newer `format`, or an unknown overlay encoding.
+The journal and final state are new entries and new optional manifest fields (`journalFile`, `journalSummary`,
+`finalFrameFile`, `finalSimTimeS`); the format number stays 1. Older packages (no journal) load as before, and older
+workbenches load new packages and ignore the journal.
+
+## Session journal and replay
+
+The workbench records, on the sim thread and in the order they happen, every outer step (with the dt actually used),
+every brush stamp (Paint, Heat, Erase, Spark: one stamp per cell crossed by a drag, with the tool's settings at that
+moment) and every launch. Play and Pause are noted as markers. Loading a scene or switching model starts a new journal.
+
+Replaying (`pack replay`, or **Replay in live sim**) loads the recorded model and scene, then applies the entries in
+order with the recorded dts. The workbench's event step caps are not applied again, because the dts are already the
+capped ones. The sims are deterministic (the gas threads give the same bits for any thread count), so the end state is
+the recorded one bit for bit, given the same model build and sim options. The replay reports a different model build,
+grid or sim options as a note. Play speed and wall time do not matter: the journal keeps the steps Play actually took.
+
 Frames are compared with `SimPackage.Compare`. It checks frame count, times (bitwise), kinds, event ids, grids, event statuses, rects, bodies, health and every overlay bit for bit.
 
 Size: Jon's plastic BB on ship-spaced (600 x 210 cells, 9 overlays, 30 frames, 117 MB in memory) is 2.5 MB on disk.

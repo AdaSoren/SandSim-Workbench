@@ -79,8 +79,8 @@ do that.
 ### planet-city-dome
 
 A 1 m ceramic half-ring, inner radius 67 m (span 134 m, 67 m high), centred 15 m left of the city (x 311) so the
-lake fits inside it. Its feet go 6 m into the ground; the right wall is 6 m from the city's edge, as before. (Branch
-feature/sandbox-fixes-and-fuels; until then the dome had an inner radius of 52 m and was centred on the city, and the
+lake fits inside it. Its feet go 6 m into the ground; the right wall is 6 m from the city's edge, as before. (Since
+the sandbox-fixes-and-fuels work, now on main; until then the dome had an inner radius of 52 m and was centred on the city, and the
 air and speed figures below are for that dome.) Vacuum outside and above.
 
 ### The lake (atmosphere and dome)

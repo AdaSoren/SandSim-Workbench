@@ -80,6 +80,17 @@ public sealed class PackageManifest
     public bool HasAnimation { get; set; }
     /// <summary>Exported videos stored in the package (animation/...).</summary>
     public List<string> Attachments { get; set; } = new();
+    /// <summary>
+    /// "journal.json" when the package holds the session journal (every step, brush stamp and launch since the scene
+    /// was loaded, in order), else null (packages before 13 Dec 2026). Older workbenches ignore it and still load the
+    /// package; <c>SandSim.Runner pack replay</c> plays it back.
+    /// </summary>
+    public string? JournalFile { get; set; }
+    /// <summary>One line: what the journal holds (steps, brush stamps, strokes, launches).</summary>
+    public string? JournalSummary { get; set; }
+    /// <summary>"final/index.json" when the live state at save time is stored as one frame (final/), for checking a replay.</summary>
+    public string? FinalFrameFile { get; set; }
+    public double? FinalSimTimeS { get; set; }
 }
 
 /// <summary>Everything a package holds, in memory. Frames are immutable once loaded.</summary>
@@ -97,6 +108,10 @@ public sealed class SimPackage
     public string? ScenarioJson { get; init; }
     /// <summary>The outer steps as taken (steps.csv: sim_s, dt_s, substeps, min_dt_s, wall_s, events), or null.</summary>
     public string? StepsCsv { get; init; }
+    /// <summary>The session journal (journal.json): what was done to the sim, in order, for replay. Null in older packages.</summary>
+    public SessionJournal? Journal { get; init; }
+    /// <summary>The live state when the package was saved (final/), or null. A replay of <see cref="Journal"/> should end here, bit for bit.</summary>
+    public TimelineFrame? FinalFrame { get; init; }
 
     /// <summary>A session's step log as CSV.</summary>
     public static string StepLogCsv(IEnumerable<SimSession.StepLogEntry> log)
@@ -128,8 +143,10 @@ public sealed class SimPackage
     /// Capture a session's current recording and setup. Reads only published state (the timeline, the launch log, the
     /// scene entry, settings); never steps or changes the sim.
     /// </summary>
+    /// <param name="state">The live state and journal (<see cref="SimSession.CaptureState"/>): stored as final/ and journal.json.
+    /// Null = the journal as it is now and no final frame.</param>
     public static SimPackage FromSession(SimSession s, AnimationSpec? animation = null, IEnumerable<(string Name, string Path)>? attachments = null,
-        double? stepDtS = null, string? note = null)
+        double? stepDtS = null, string? note = null, SimSession.CapturedState? state = null)
     {
         var snap = s.Snapshot;
         var frames = s.Timeline.Published;
@@ -183,9 +200,13 @@ public sealed class SimPackage
             SceneNote = sceneNote,
             Settings = settings,
             Launches = s.LaunchLog.ToList(),
+            Grid = snap.Grid,
         };
+        var journal = state?.Journal ?? s.JournalCopy();
         return new SimPackage
         {
+            Journal = journal.HasActions ? journal : null,
+            FinalFrame = state?.Frame,
             Manifest = manifest,
             Frames = frames,
             Materials = snap.Materials.ToArray(),
@@ -243,6 +264,15 @@ public sealed class SimPackage
         m.SceneFile = SceneJson != null ? "scene.json" : null;
         m.ScenarioFile = ScenarioJson != null ? "scenario.json" : null;
         m.Attachments = AttachmentFiles.Select(a => "animation/" + Path.GetFileName(a.Name)).ToList();
+        m.JournalFile = Journal != null ? "journal.json" : null;
+        m.JournalSummary = Journal?.Summary();
+        m.FinalFrameFile = FinalFrame != null ? "final/index.json" : null;
+        m.FinalSimTimeS = FinalFrame?.SimTime;
+        if (Frames.Count == 0 && FinalFrame != null)
+        {
+            m.Grid = FinalFrame.Grid;
+            m.Overlays = FinalFrame.Snapshot.Overlays.Keys.OrderBy(k => (int)k).ToList();
+        }
 
         using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write))
         using (var zip = new ZipArchive(fs, ZipArchiveMode.Create))
@@ -263,32 +293,66 @@ public sealed class SimPackage
                 using var src = File.OpenRead(file);
                 src.CopyTo(es);
             }
+            if (Journal != null) WriteText(zip, "journal.json", Journal.ToJson(), level);
             var index = new List<FrameRecord>(Frames.Count);
             byte[] buf = Array.Empty<byte>();
             for (int i = 0; i < Frames.Count; i++)
-            {
-                var f = Frames[i];
-                var snap = f.Snapshot;
-                var rec = new FrameRecord
-                {
-                    Index = i, SimTimeS = f.SimTime, Kind = f.Kind, EventId = f.EventId, Bytes = f.Bytes, Grid = snap.Grid,
-                    Events = f.Events.ToList(), Rects = snap.Rects.ToList(), Bodies = snap.Bodies.ToList(), Health = snap.Health.ToList(),
-                };
-                foreach (var (kind, data) in snap.Overlays.OrderBy(kv => (int)kv.Key))
-                {
-                    string name = $"frames/{i:00000}/{OverlayFileName(kind)}";
-                    rec.Overlays.Add(new OverlayRecord(kind, name, data.Length));
-                    if (buf.Length < data.Length * 4) buf = new byte[data.Length * 4];
-                    ToBytePlanes(data, buf);
-                    var e = zip.CreateEntry(name, level);
-                    using var es = e.Open();
-                    es.Write(buf, 0, data.Length * 4);
-                }
-                index.Add(rec);
-            }
+                index.Add(WriteFrame(zip, $"frames/{i:00000}/", i, Frames[i], level, ref buf));
             WriteText(zip, "frames/index.json", JsonSerializer.Serialize(index, Json), level);
+            if (FinalFrame != null)
+                WriteText(zip, "final/index.json", JsonSerializer.Serialize(new List<FrameRecord> { WriteFrame(zip, "final/", 0, FinalFrame, level, ref buf) }, Json), level);
         }
         File.Move(tmp, full, overwrite: true);
+    }
+
+    /// <summary>One frame's overlays as prefix + overlay.f32 entries; returns its index record.</summary>
+    private static FrameRecord WriteFrame(ZipArchive zip, string prefix, int i, TimelineFrame f, CompressionLevel level, ref byte[] buf)
+    {
+        var snap = f.Snapshot;
+        var rec = new FrameRecord
+        {
+            Index = i, SimTimeS = f.SimTime, Kind = f.Kind, EventId = f.EventId, Bytes = f.Bytes, Grid = snap.Grid,
+            Events = f.Events.ToList(), Rects = snap.Rects.ToList(), Bodies = snap.Bodies.ToList(), Health = snap.Health.ToList(),
+        };
+        foreach (var (kind, data) in snap.Overlays.OrderBy(kv => (int)kv.Key))
+        {
+            string name = prefix + OverlayFileName(kind);
+            rec.Overlays.Add(new OverlayRecord(kind, name, data.Length));
+            if (buf.Length < data.Length * 4) buf = new byte[data.Length * 4];
+            ToBytePlanes(data, buf);
+            var e = zip.CreateEntry(name, level);
+            using var es = e.Open();
+            es.Write(buf, 0, data.Length * 4);
+        }
+        return rec;
+    }
+
+    /// <summary>Frames listed in an index file, in index order.</summary>
+    private static TimelineFrame[] ReadFrames(ZipArchive zip, List<FrameRecord> index)
+    {
+        var frames = new TimelineFrame[index.Count];
+        byte[] buf = Array.Empty<byte>();
+        foreach (var rec in index)
+        {
+            var snap = new FrameSnapshot(rec.SimTimeS, rec.Grid);
+            foreach (var o in rec.Overlays)
+            {
+                var e = zip.GetEntry(o.File) ?? throw new InvalidDataException($"Missing {o.File}.");
+                int bytes = o.Length * 4;
+                if (buf.Length < bytes) buf = new byte[bytes];
+                using (var s = e.Open()) s.ReadExactly(buf, 0, bytes);
+                var data = new float[o.Length];
+                FromBytePlanes(buf.AsSpan(0, bytes), data);
+                snap.Overlays[o.Kind] = data;
+            }
+            snap.Rects.AddRange(rec.Rects);
+            snap.Bodies.AddRange(rec.Bodies);
+            snap.Health.AddRange(rec.Health);
+            if (rec.Index < 0 || rec.Index >= frames.Length) throw new InvalidDataException($"Bad frame index {rec.Index}.");
+            frames[rec.Index] = new TimelineFrame { Snapshot = snap, Events = rec.Events.ToArray(), Kind = rec.Kind, EventId = rec.EventId, Bytes = rec.Bytes };
+        }
+        if (frames.Any(f => f == null)) throw new InvalidDataException("Frame index has gaps.");
+        return frames;
     }
 
     private static void WriteText(ZipArchive zip, string name, string text, CompressionLevel level)
@@ -354,6 +418,16 @@ public sealed class SimPackage
         sb.AppendLine("  frames/index.json    per frame: sim time, kind (step / harness first / last), event statuses, rects, bodies, health");
         sb.AppendLine("  frames/NNNNN/*.f32   overlays: float32 little-endian split into 4 byte planes, one file per overlay");
         sb.AppendLine("  animation/           animation.json (the Animation window's spec) and exported videos, if any");
+        sb.AppendLine("  journal.json         the session journal: every step (dt), brush stamp (tool, cell, radius, material, placement,");
+        sb.AppendLine("                       dust, heat dT, spark K) and launch since the scene was loaded, in order, with sim times");
+        sb.AppendLine("  final/               the live state when saved (one frame), to check a replay against");
+        if (m.JournalSummary != null)
+        {
+            sb.AppendLine();
+            sb.AppendLine($"Journal:   {m.JournalSummary}");
+            sb.AppendLine("Replay:    SandSim.Runner pack replay <file> [--out replayed.sandpack] [--png-dir DIR]");
+            sb.AppendLine("           (loads the model and scene, applies the journal, compares the end state with final/)");
+        }
         return sb.ToString();
     }
 
@@ -374,30 +448,19 @@ public sealed class SimPackage
         var index = JsonSerializer.Deserialize<List<FrameRecord>>(ReadText(zip, "frames/index.json") ?? "[]", Json) ?? new();
         string? animJson = ReadText(zip, "animation/animation.json");
 
-        var frames = new TimelineFrame[index.Count];
-        byte[] buf = Array.Empty<byte>();
-        foreach (var rec in index)
-        {
-            var snap = new FrameSnapshot(rec.SimTimeS, rec.Grid);
-            foreach (var o in rec.Overlays)
-            {
-                var e = zip.GetEntry(o.File) ?? throw new InvalidDataException($"Missing {o.File}.");
-                int bytes = o.Length * 4;
-                if (buf.Length < bytes) buf = new byte[bytes];
-                using (var s = e.Open()) s.ReadExactly(buf, 0, bytes);
-                var data = new float[o.Length];
-                FromBytePlanes(buf.AsSpan(0, bytes), data);
-                snap.Overlays[o.Kind] = data;
-            }
-            snap.Rects.AddRange(rec.Rects);
-            snap.Bodies.AddRange(rec.Bodies);
-            snap.Health.AddRange(rec.Health);
-            if (rec.Index < 0 || rec.Index >= frames.Length) throw new InvalidDataException($"Bad frame index {rec.Index}.");
-            frames[rec.Index] = new TimelineFrame { Snapshot = snap, Events = rec.Events.ToArray(), Kind = rec.Kind, EventId = rec.EventId, Bytes = rec.Bytes };
-        }
-        if (frames.Any(f => f == null)) throw new InvalidDataException("Frame index has gaps.");
+        var frames = ReadFrames(zip, index);
+        // Newer entries, absent in older packages.
+        string? journalJson = ReadText(zip, m.JournalFile ?? "journal.json");
+        SessionJournal? journal;
+        try { journal = journalJson != null ? SessionJournal.FromJson(journalJson) : null; }
+        catch (Exception e) when (e is InvalidOperationException or JsonException) { throw new InvalidDataException("journal.json: " + e.Message, e); }
+        TimelineFrame? final = null;
+        if (ReadText(zip, m.FinalFrameFile ?? "final/index.json") is { } finalIndex)
+            final = ReadFrames(zip, JsonSerializer.Deserialize<List<FrameRecord>>(finalIndex, Json) ?? new()).FirstOrDefault();
         return new SimPackage
         {
+            Journal = journal,
+            FinalFrame = final,
             Manifest = m,
             Frames = frames,
             Materials = mats.Select(x => new MaterialInfo(x.Id, x.Name, x.ColorRgba)).ToArray(),
