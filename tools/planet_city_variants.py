@@ -42,10 +42,21 @@ SCALE_HEIGHT = R_AIR * T0 / G  # isothermal scale height, ~8.57 km
 assert 1 + 10 * BEDROCK_COURSES + 5 * CRUST_COURSES + 1 == SURFACE
 
 # Dome (planet-city-dome): a hollow disc of ceramic centred on the city at street level, cut off by the ground.
-DOME_INNER_R = 52.0
+DOME_INNER_R = 67.0          # was 52 (centred on the city); widened and shifted left to make room for the lake
+DOME_CENTRE_DX = -15.0       # dome centre relative to the city centre: the right wall stays 6 m from the city
 DOME_THICKNESS = 1.0
 DOME_FOOT_DEPTH = 6.0        # the ring continues this far into the ground (through the topsoil into the crust)
 DOME_MATERIAL = "ceramic"
+
+# Lake (planet-city-atmosphere and planet-city-dome): a basin left of the city, cut through the topsoil into the
+# crust, lined with a bonded rock bed (so the loose regolith topsoil and joints cannot slump into the water), filled
+# with liquid water to LAKE_FREEBOARD below the rim and open to the air above.
+LAKE_X0 = 250.0              # rim, left (the city street starts at x = 280)
+LAKE_X1 = 272.0              # rim, right: 22 m wide at the rim
+LAKE_DEPTH = 3.5             # rim to floor
+LAKE_FLOOR_W = 11.0          # flat floor width (sides slope about 1 in 1.6)
+LAKE_BED = 0.5               # bonded rock bed under the water
+LAKE_FREEBOARD = 0.5         # water surface this far below the rim
 
 # Cavern (planet-city-underground): rect hall plus an elliptical vault, lined with bonded rock.
 CAVE_STREET_TOP = 52.0       # street top in the cavern (planet-city: 32)
@@ -123,6 +134,50 @@ def planet():
     return ops
 
 
+# ---------------------------------------------------------------- lake
+def lake_half(y, extra=0.0):
+    """Half width of the basin at height y (sloped sides, flat floor), widened by extra; None below the floor."""
+    floor = SURFACE - LAKE_DEPTH
+    if y < floor - extra:
+        return None
+    top_half, floor_half = (LAKE_X1 - LAKE_X0) / 2, LAKE_FLOOR_W / 2
+    f = min(1.0, max(0.0, (y - floor) / LAKE_DEPTH))
+    return floor_half + (top_half - floor_half) * f + extra
+
+
+def lake():
+    """Bed rows (bonded rock), then the basin rows emptied, then water rows and the air rows above the water."""
+    cx = (LAKE_X0 + LAKE_X1) / 2
+    floor = SURFACE - LAKE_DEPTH
+    water_top = SURFACE - LAKE_FREEBOARD
+    ops = []
+    rows = int(round((LAKE_DEPTH + LAKE_BED) / CELL))
+    for r in range(rows):
+        y = floor - LAKE_BED + r * CELL
+        half = lake_half(y + CELL / 2, LAKE_BED)
+        a, b = snap(cx - half), snap(cx + half)
+        ops.append(rect(f"lake bed row {r}", "lake_bed", a, y, b - a, CELL))
+    basin = []
+    for r in range(int(round(LAKE_DEPTH / CELL))):
+        y = floor + r * CELL
+        half = lake_half(y + CELL / 2)
+        a, b = snap(cx - half), snap(cx + half)
+        basin.append((y, a, b))
+        ops.append(vacuum_rect(f"lake basin row {r}", a, y, b - a, CELL))
+    for r, (y, a, b) in enumerate(basin):
+        if y + CELL <= water_top + 1e-9:
+            ops.append(rect(f"lake water row {r}", "lake", a, y, b - a, CELL, material="water", bond="none"))
+        else:
+            ops.append(gas(f"lake air row {r}", a, y, b - a, CELL, pressure_at(y + CELL / 2 - SURFACE)))
+    return ops
+
+
+def lake_text():
+    return (f" Lake: a {num(LAKE_X1 - LAKE_X0)} m wide, {num(LAKE_DEPTH)} m deep basin at x = {num(LAKE_X0)}-{num(LAKE_X1)} m "
+            f"(left of the city) with sloped sides and a {num(LAKE_BED)} m bonded rock bed, liquid water at 293 K up to "
+            f"{num(LAKE_FREEBOARD)} m below the rim, air above.")
+
+
 # ---------------------------------------------------------------- city
 def city(base, dx, dy):
     """The street slab and every op after it in planet-city.json, shifted by (dx, dy)."""
@@ -168,7 +223,7 @@ BASE_TAGS = ["regolith", "bedrock", "crust", "street", "tower_a", "tower_a_tank"
 
 def atmosphere(base):
     dy = SURFACE - BASE_SURFACE
-    ops = planet()
+    ops = planet() + lake()
     # Air above the ground, one strip per cell row: hydrostatic, isothermal. Written before the city so the city's
     # own walls and building air (101325 Pa, unchanged ops) overwrite it.
     rows = int(round((H - SURFACE) / CELL))
@@ -185,8 +240,8 @@ def atmosphere(base):
             f"the ground the edges are closed to gas (the ground continues). Models without the ambient boundary load it "
             f"with vacuum edges and the air drains out; see docs/planet-city-variants.md. Planet: bedrock in 20 m blocks "
             f"(10 courses), crust in 5 m blocks (6 courses), regolith joints and topsoil; surface at y = {num(SURFACE)} m. "
-            f"City shifted by ({num(CITY_DX)}, {num(dy)}) m.")
-    s = header(base, "planet-city-atmosphere", desc, BASE_TAGS, boundary="ambient")
+            f"City shifted by ({num(CITY_DX)}, {num(dy)}) m." + lake_text())
+    s = header(base, "planet-city-atmosphere", desc, BASE_TAGS + ["lake_bed", "lake"], boundary="ambient")
     s["ops"] = ops
     return s
 
@@ -194,7 +249,7 @@ def atmosphere(base):
 def dome(base):
     dy = SURFACE - BASE_SURFACE
     x0, x1 = city_span(base)
-    cx = (x0 + x1) / 2 + CITY_DX
+    cx = (x0 + x1) / 2 + CITY_DX + DOME_CENTRE_DX
     r_in, r_out = DOME_INNER_R, DOME_INNER_R + DOME_THICKNESS
     # Ring first (outer disc of ceramic, inner disc of vacuum), then the planet overwrites its lower half, then
     # footings take the ring down into the ground, then the air, then the city.
@@ -205,6 +260,8 @@ def dome(base):
     ops += planet()
     for side, fx in (("left", cx - r_out), ("right", cx + r_in)):
         ops.append(rect(f"dome footing {side}", "dome", fx, SURFACE - DOME_FOOT_DEPTH, DOME_THICKNESS, DOME_FOOT_DEPTH, material=DOME_MATERIAL))
+    assert cx - r_in + 4 <= LAKE_X0 - LAKE_BED, "lake too close to the dome wall"
+    ops += lake()
     rows = int(round(r_in / CELL))
     for r in range(rows):
         y = SURFACE + r * CELL
@@ -218,11 +275,11 @@ def dome(base):
     desc = (f"Multi-scale test (workbench scene in the official v2 format, not an official v2 scene): planet-city's city "
             f"under a dome on a much larger airless planet, {num(W)} x {num(H)} m at 0.25 m base cells, uniform 9.81 m/s^2 "
             f"gravity. Dome: a {num(DOME_THICKNESS)} m {DOME_MATERIAL} half-ring, inner radius {num(r_in)} m (span "
-            f"{num(2 * r_in)} m, {num(r_in)} m high) centred on the city at street level, its feet taken {num(DOME_FOOT_DEPTH)} m "
+            f"{num(2 * r_in)} m, {num(r_in)} m high) at street level, centred {num(-DOME_CENTRE_DX)} m left of the city centre, its feet taken {num(DOME_FOOT_DEPTH)} m "
             f"into the ground. Air at 293 K inside, hydrostatic from 101325 Pa at the ground; vacuum outside. Planet: bedrock "
             f"in 20 m blocks (10 courses), crust in 5 m blocks (6 courses), regolith joints and topsoil; surface at "
-            f"y = {num(SURFACE)} m. City shifted by ({num(CITY_DX)}, {num(dy)}) m.")
-    s = header(base, "planet-city-dome", desc, BASE_TAGS + ["dome"])
+            f"y = {num(SURFACE)} m. City shifted by ({num(CITY_DX)}, {num(dy)}) m." + lake_text())
+    s = header(base, "planet-city-dome", desc, BASE_TAGS + ["dome", "lake_bed", "lake"])
     s["ops"] = ops
     return s
 
