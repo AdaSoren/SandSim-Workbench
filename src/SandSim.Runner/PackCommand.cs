@@ -298,7 +298,7 @@ public static class PackCommand
         if (fps is int f) spec.Render.Fps = f;
         if (o.Interp != null) spec.Render.Interpolation = Enum.Parse<FrameInterpolation>(o.Interp, ignoreCase: true);
         if (o.Preset != null) spec.Preset = o.Preset.Trim().ToLowerInvariant();
-        AnimCommand.ApplyCrop(spec, o.Crop);
+        AnimCommand.ApplyCrop(spec, o.Crop, o.ZoomCloseness);
         spec.Model ??= pkg.Manifest.ModelDisplayName ?? pkg.Manifest.Model;
         spec.Scene ??= pkg.Manifest.SceneId;
         spec.Normalise();

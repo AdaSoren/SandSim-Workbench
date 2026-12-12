@@ -241,8 +241,9 @@ report).
 The **Animation** window packages recorded events into a video with a warped time curve: slow motion at impacts,
 fast through settling, with a rate readout, dial, warped scrub bar, trails and a slow-motion tint. It previews the
 clip and exports a PNG sequence plus MP4 (and optionally a GIF) through ffmpeg; the spec saves and loads as JSON.
-Framing: whole grid, around the events, manual cells, whole ship, current view, or *zoom to event* (a moving camera
-that eases from the whole ship into the impact while the shot comes in and back out once it settles).
+Framing: whole grid, around the events, manual cells, whole ship, current view, or *zoom to event* (a tracking
+camera that zooms from the whole ship onto the incoming shot, follows the most energetic debris through the impact,
+and eases back out once it settles; *Zoom closeness* sets how tight, x6 by default).
 For denser recordings, the Event timeline has **Adaptive frame step** (finer frames at event starts) and **Keep
 recording after events**, and the Events + frames window has a per-event step. Headless:
 `SandSim.Runner anim --model M --scenario FILE --after 1 --out DIR`. See [docs/animation-export.md](docs/animation-export.md).

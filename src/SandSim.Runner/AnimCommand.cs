@@ -48,13 +48,19 @@ public static class AnimCommand
         public string? Ab;                // mapping | interp: record once, render A and B and a side-by-side MP4
         public double[] StillsSim = Array.Empty<double>(); // extra stills at these sim times (s), same moments in A and B
         public string? Crop;              // full | event | ship | zoom | x,y,w,h (manual) | view:x,y,w,h (a captured view)
+        public double? ZoomCloseness;     // --zoom-closeness K: zoom to event close-up K times closer than the whole ship
     }
 
     /// <summary>Apply --crop to a spec (throws on a bad value).</summary>
-    public static void ApplyCrop(AnimationSpec spec, string? crop)
+    public static void ApplyCrop(AnimationSpec spec, string? crop, double? zoomCloseness = null)
     {
         if (crop != null && !spec.Render.TryApplyCrop(crop))
             throw new ArgumentException($"--crop: '{crop}' is not full | event | ship | zoom | x,y,w,h | view:x,y,w,h");
+        if (zoomCloseness is double k)
+        {
+            if (!(k > 0) || !double.IsFinite(k)) throw new ArgumentException($"--zoom-closeness: '{k}' is not a positive number");
+            spec.Render.ZoomCloseness = AnimationRenderOptions.ClampCloseness(k);
+        }
     }
 
     public static int Run(ModelCatalog catalog, IReadOnlyList<WorkbenchScene> neutral, Options o, TextWriter log)
@@ -156,7 +162,7 @@ public static class AnimCommand
         if (o.MoverMapping != null)
             spec.Mover.Mapping = FastestMover.ParseMapping(o.MoverMapping) ?? throw new ArgumentException($"--mover-mapping: unknown '{o.MoverMapping}' (log | inverse)");
         if (o.Interp != null) spec.Render.Interpolation = Enum.Parse<FrameInterpolation>(o.Interp, ignoreCase: true);
-        ApplyCrop(spec, o.Crop);
+        ApplyCrop(spec, o.Crop, o.ZoomCloseness);
         spec.Normalise();
         var phases = MaterialPhaseTable.For(entry, snap.Materials);
 

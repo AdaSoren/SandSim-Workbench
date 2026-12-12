@@ -33,8 +33,9 @@ public enum CropMode
     /// <summary>The main view's pan and zoom when it was captured, stored as <see cref="AnimationRenderOptions.CropX"/> .. in cells (like manual).</summary>
     View = 4,
     /// <summary>
-    /// Moving camera: starts on the whole ship, eases into the event box while the shot comes in, holds through the
-    /// impact and eases back out to the whole ship once things settle (see <see cref="AnimationClip.Zoom"/>). JSON "zoomToEvent".
+    /// Moving camera: starts on the whole ship, zooms in (<see cref="AnimationRenderOptions.ZoomCloseness"/> times closer)
+    /// following the incoming shot, then tracks the most energetic moving bodies through the impact, and eases back out to
+    /// the whole ship once things settle (see <see cref="AnimationClip.Zoom"/>). JSON "zoomToEvent".
     /// </summary>
     ZoomToEvent = 5,
 }
@@ -82,6 +83,20 @@ public sealed class AnimationRenderOptions
     public double CropMargin { get; set; } = 0.35;
     /// <summary>Margin around the whole-ship crop, as a fraction of the ship's size (min 8 cells).</summary>
     public double ShipMargin { get; set; } = 0.04;
+    /// <summary>
+    /// "Zoom closeness" for <see cref="CropMode.ZoomToEvent"/>: how many times closer the close-up is than the whole-ship
+    /// shot (close-up height = whole-ship height / this). 1.5 (barely in) .. 20 (very tight); default
+    /// <see cref="DefaultZoomCloseness"/>. Specs without it (older ones) get the default.
+    /// </summary>
+    public double ZoomCloseness { get; set; } = DefaultZoomCloseness;
+
+    public const double DefaultZoomCloseness = 6;
+    public const double MinZoomCloseness = 1.5;
+    public const double MaxZoomCloseness = 20;
+
+    /// <summary>A closeness clamped to <see cref="MinZoomCloseness"/> .. <see cref="MaxZoomCloseness"/>; NaN, ∞ or ≤ 0 → the default.</summary>
+    public static double ClampCloseness(double k) =>
+        double.IsFinite(k) && k > 0 ? Math.Clamp(k, MinZoomCloseness, MaxZoomCloseness) : DefaultZoomCloseness;
     public int CropX { get; set; }
     public int CropY { get; set; }
     public int CropW { get; set; }
@@ -274,6 +289,7 @@ public sealed class AnimationSpec
         Render.Fps = Math.Clamp(Render.Fps, 1, 120);
         if (!Enum.IsDefined(Render.Crop)) Render.Crop = CropMode.Event;
         if (!(Render.ShipMargin >= 0) || !double.IsFinite(Render.ShipMargin)) Render.ShipMargin = 0.04;
+        Render.ZoomCloseness = AnimationRenderOptions.ClampCloseness(Render.ZoomCloseness);
         if (!(LeadS >= 0)) LeadS = 0;
         if (!(TailS >= 0)) TailS = 0;
     }

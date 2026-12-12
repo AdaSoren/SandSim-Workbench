@@ -80,26 +80,45 @@ src/SandSim.Runner/AnimCommand.cs        `SandSim.Runner anim`: record headless 
      in the spec ("Capture current view" updates it), so packages and headless renders reproduce it. You can also
      pick *whole grid* or *manual* cells. Runner: `--crop full|event|ship|zoom|x,y,w,h|view:x,y,w,h` on `anim` and
      `pack anim`.
-   - **Zoom to event** (`--crop zoom`, spec `"crop": "zoomToEvent"`) is a moving camera. It starts on the *whole
-     ship* box, eases (smoothstep) into the event box while the shot is incoming, holds through the impact and the
-     debris, and eases back out to the whole ship. The camera always has the output aspect: its centre moves in a
-     straight line and its size changes in log space (a steady zoom), and it is kept inside the grid (a side larger
-     than the grid is centred on it). The preview, the export and the runner all use the same camera.
-     - *Event box*: the events you launched in the clip (else its first event). When those are all the clip's
-       events it is exactly *around the events*; otherwise only their outlines and projectile paths count, so a
-       far-away secondary impact (such as a ricochet hitting the other end of the ship) does not widen the zoom.
-       Several launched events: the union of their boxes, zooming in for the first contact and out after the last
-       one settles.
-     - *Timing* (video time): zoom in from the launch to just before the predicted contact (it locks on 15% of the
-       approach, at most 0.3 s, before contact). The zoom in lasts at least 0.6 s, so a very short approach starts
+   - **Zoom to event** (`--crop zoom`, spec `"crop": "zoomToEvent"`) is a moving, tracking camera. It starts on the
+     *whole ship* box, zooms in close while following the incoming shot, stays close through the impact while
+     following the most energetic moving debris, and eases back out to the whole ship. The preview, the export and
+     the runner all use the same camera: the track is computed once per clip from the recording, so scrubbing
+     backwards, re-exporting and headless renders give exactly the same frames.
+     - *Zoom closeness* (Look section, shown for zoom to event; spec `"zoomCloseness"`, runner `--zoom-closeness K`
+       on `anim` and `pack anim`): how many times closer the close-up is than the whole-ship shot (close-up height =
+       whole-ship height / K). Range x1.5 to x20, default **x6**. Specs without it, including ones saved before this
+       option existed, load with x6; out-of-range values are clamped and nonsense (0, negative, NaN) gives x6. The
+       close-up is never less than 16 cells high. On the Tynan, x6 shows the hit area and the hull interior around it.
+     - *Target*: while a launched projectile is on its predicted flight, its predicted position (the same track the
+       yellow outline and the body marker use, so it moves smoothly between sparse frames). Before the launch, its
+       start point. After contact, the moving bodies (fragments, debris, loose bodies, interpolated between recorded
+       frames): bodies slower than 1 m/s, outside the grid, or larger than a quarter of the ship are ignored; kinetic
+       energy is ½ m v² (mass from the sim, else the cell count). The target is the energy-weighted centre of the
+       bodies within half of the top energy (weight = KE − ½ top KE), so when two fragments trade the top rank the
+       target slides between them instead of jumping. When nothing moves, the camera holds the last target: the
+       impact point when the shot has just stopped, or the centre of the event outline for an event with no
+       projectile (a blast).
+     - *Smoothing*: the target track is sampled every 1/60 s of video and smoothed with a Gaussian (sigma 0.25 s of
+       video). Because it is computed in advance the smoothing has no lag; it rounds sudden changes (such as the stop
+       at contact) over about half a second, so the camera pans without jerks.
+     - *Framing*: the size goes from the whole ship to the close-up in log space (a steady zoom). During the zoom the
+       target's place in the frame moves from where it is in the whole-ship shot to the centre, so the camera dives
+       onto the shot and never loses it. The camera always has the output aspect and is kept inside the grid: near an
+       edge it is shifted in, never shrunk.
+     - *Focus events*: the events you launched in the clip (else its first event), so a far-away secondary impact
+       (such as a ricochet hitting the other end of the ship) does not pull the camera. Several launched events: in
+       for the first contact, out after the last one settles.
+     - *Timing* (video time, unchanged): zoom in from the launch to just before the predicted contact (fully in 15% of
+       the approach, at most 0.3 s, before contact). The zoom in lasts at least 0.6 s, so a very short approach starts
        it before the launch; if the clip starts after the launch it zooms from the clip start, and if it starts at
        the contact it starts zoomed in. It holds at least 1 s after contact and until the events settle, then zooms
        out over 1.2 s, finishing by the end of the clip. If the clip ends too soon after contact for a zoom out
        (under 0.5 s), it ends zoomed in.
-     - *No move*: with no event, a clip under 0.3 s, or a whole-ship box less than 1.25 times the size of the event box,
-       the camera stays still on the larger of the two (whole ship, or the event box when that is bigger).
-     - The Animation window shows the plan (zoom times and factor) under the Framing combo, with the ship and event
-       margins; the runner logs it as `camera: ...`.
+     - *No move*: with no event, or a close-up less than 1.25 times closer than the whole ship (a tiny grid), the
+       camera stays on the whole ship; a clip under 0.3 s stays on the close-up at the impact point.
+     - The Animation window shows the plan (zoom times and factor) under the Framing combo, with the zoom closeness
+       and the ship margin; the runner logs it as `camera: zoom in ... (x6.00 tracking event 1)`.
    - **Effects** (each one can be switched off):
      - **Rate readout**: big "x0.001", the sim time, and "1 s of video = 1.000 ms of sim".
      - **Dial**: a log rate gauge from x0.0001 to x100 with a marker, plus a sim clock. The long hand turns once per

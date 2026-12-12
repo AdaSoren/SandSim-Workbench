@@ -703,8 +703,8 @@ public sealed partial class SimWindow
             ImGui.SetTooltip("whole grid: everything; around the events: the event outlines, projectile paths and changed cells plus a margin;\n" +
                              "manual: a cell rectangle; whole ship: the ship's solid and liquid cells plus a small margin;\n" +
                              "current view: what the main view shows now (pan and zoom), stored as a cell rectangle;\n" +
-                             "zoom to event: starts on the whole ship, zooms into the event box while the shot comes in, holds through\n" +
-                             "the impact and zooms back out to the whole ship once things settle (static if the event box is nearly the ship's size).");
+                             "zoom to event: starts on the whole ship, zooms in close following the incoming shot, then tracks the most\n" +
+                             "energetic moving debris through the impact, and zooms back out to the whole ship once things settle.");
         if (r.Crop == CropMode.View)
         {
             ImGui.TextDisabled($"view cells x {r.CropX}, y {r.CropY}, {r.CropW} x {r.CropH}");
@@ -725,11 +725,16 @@ public sealed partial class SimWindow
         }
         else if (r.Crop == CropMode.ZoomToEvent)
         {
-            float m = (float)r.ShipMargin, em = (float)r.CropMargin;
+            float m = (float)r.ShipMargin, zc = (float)AnimationRenderOptions.ClampCloseness(r.ZoomCloseness);
+            ImGui.SetNextItemWidth(160);
+            if (ImGui.SliderFloat("Zoom closeness##zoom", ref zc, (float)AnimationRenderOptions.MinZoomCloseness, (float)AnimationRenderOptions.MaxZoomCloseness,
+                    "x%.1f", ImGuiSliderFlags.Logarithmic))
+            { r.ZoomCloseness = AnimationRenderOptions.ClampCloseness(zc); MarkAnim(); }
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip($"How much closer the close-up is than the whole-ship shot (x{AnimationRenderOptions.DefaultZoomCloseness:0} by default).\n" +
+                                 "Lower = wider close-up, higher = tighter on the shot and the flying debris. Ctrl+click to type a value.");
             ImGui.SetNextItemWidth(160);
             if (ImGui.SliderFloat("Ship margin##zoom", ref m, 0f, 0.5f, "%.2f")) { r.ShipMargin = m; MarkAnim(); }
-            ImGui.SetNextItemWidth(160);
-            if (ImGui.SliderFloat("Event margin##zoom", ref em, 0f, 2f, "%.2f")) { r.CropMargin = em; MarkAnim(); }
             if (_animClip != null && _animClip.MovingCamera) ImGui.TextDisabled("camera: " + _animClip.Zoom());
         }
         else if (r.Crop == CropMode.Event)
